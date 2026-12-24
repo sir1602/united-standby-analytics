@@ -5,6 +5,7 @@ from __future__ import annotations
 import calendar
 import json
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -93,6 +94,21 @@ def holiday_regime_key(d: date, hname: str) -> str:
     return hname
 
 
+def _season_capped_cancel_mult(seasons: Iterable[tuple[float, float]]) -> float:
+    """Combine per-season ``(cancelled, expected_cancelled)`` pairs into one multiplier.
+
+    Each season's ratio is clipped before averaging (weighted by expected cancellations), so
+    one storm can only move the result by its own season's share. Clipping the pooled ratio
+    instead would let a single storm take the whole window to the upper bound.
+    """
+    total = weight = 0.0
+    for canc, expected in seasons:
+        if expected > 0:
+            total += min(2.2, max(0.6, canc / expected)) * expected
+            weight += expected
+    return total / weight if weight > 0 else 1.0
+
+
 def _fit_holiday_deltas(
     fdf: pd.DataFrame,
     priors: PredictorPriors,
@@ -105,7 +121,8 @@ def _fit_holiday_deltas(
     instead would count seasonality twice, because the priors are already month-specific.
 
     Only ``open_mult`` is fitted per day. Cancellations cluster in a few storms, so a per-day
-    cancel rate would record which day a past storm hit; days share their window's rate.
+    cancel rate would record which day a past storm hit; days share their window's rate, and
+    each season's contribution to that rate is capped.
     """
     # Imported here because the simulator module imports this one.
     from standby.prediction.simulator import resolve_hour_block_slots
@@ -118,8 +135,10 @@ def _fit_holiday_deltas(
         + ["est_open_seats_adjusted"],
     ]
     slot_cache: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
-    # key -> [n_all, canc, expected_canc, n_perf, open, expected_open]
+    # key -> [n_all, n_perf, open, expected_open]
     acc: dict[str, list[float]] = {}
+    # holiday window -> season year -> [canc, expected_canc]
+    canc_acc: dict[str, dict[int, list[float]]] = {}
     for row in hol.itertuples(index=False):
         d_str = str(row.flight_date)[:10]
         d_obj = date.fromisoformat(d_str)
@@ -131,26 +150,30 @@ def _fit_holiday_deltas(
         if slot is None:
             continue
         hname = str(row.holiday_name).strip()
+        # Early January belongs to the Christmas / New Year window that began in December.
+        season = d_obj.year - 1 if d_obj.month == 1 else d_obj.year
+        c = canc_acc.setdefault(hname, {}).setdefault(season, [0.0, 0.0])
+        c[0] += float(row.is_cancelled_bool)
+        c[1] += float(slot["cancel_rate"])
         for key in {hname, holiday_regime_key(d_obj, hname)}:
-            a = acc.setdefault(key, [0.0] * 6)
+            a = acc.setdefault(key, [0.0] * 4)
             a[0] += 1
-            a[1] += float(row.is_cancelled_bool)
-            a[2] += float(slot["cancel_rate"])
             if not row.is_cancelled_bool and not pd.isna(row.est_open_seats_adjusted):
-                a[3] += 1
-                a[4] += float(row.est_open_seats_adjusted)
-                a[5] += float(slot["mean_open"])
+                a[1] += 1
+                a[2] += float(row.est_open_seats_adjusted)
+                a[3] += float(slot["mean_open"])
 
     out: dict[str, dict[str, float]] = {}
     for key in sorted(acc):
-        n_all, _, _, n_perf, opened, exp_open = acc[key]
+        n_all, n_perf, opened, exp_open = acc[key]
         if n_perf == 0 or exp_open <= 0 or ("|" in key and n_all < min_regime_n):
             continue
-        window = key.split("|", 1)[0]
-        _, canc, exp_canc, _, _, _ = acc[window]
+        seasons = canc_acc[key.split("|", 1)[0]]
         out[key] = {
             "open_mult": round(min(2.0, max(0.5, opened / exp_open)), 4),
-            "cancel_mult": round(min(2.2, max(0.6, canc / max(1e-9, exp_canc))), 4),
+            "cancel_mult": round(
+                _season_capped_cancel_mult((c, e) for c, e in seasons.values()), 4
+            ),
             "n": int(n_all),
         }
     return out
