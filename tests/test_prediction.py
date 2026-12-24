@@ -208,6 +208,17 @@ def test_python_and_js_simulator_bit_for_bit_parity(repo_root: Path, fitted_prio
             "target_hour_block": "evening",
         },
         {
+            "dest": "MCO",
+            "flight_date": "2027-02-10",
+            "party_size": 1,
+            "priority": "SA2",
+            "carrier_group": "ALL",
+            "open_seats_override": 2.0,
+            "standbys_ahead_override": 6,
+            "hours_until_departure": 7.5,
+            "target_hour_block": "evening",
+        },
+        {
             "dest": "ABE",
             "flight_date": "2026-12-24",
             "party_size": 1,
@@ -335,6 +346,65 @@ def test_live_odds_ignore_departed_hour_blocks(fitted_priors) -> None:
     assert not any(h.departed for h in far.hour_blocks)
     assert near.whole_day_prob < far.whole_day_prob - 0.30
 
+    # The day's schedule does not shrink as flights leave; only the backups still to come do.
+    assert near.expected_daily_flights == far.expected_daily_flights
+    assert any("still to come" in drv for drv in near.drivers)
+    assert not any("still to come" in drv for drv in far.drivers)
+
+
+@pytest.mark.parametrize(
+    ("target", "hours_out", "expected"),
+    [
+        ("late", 20.0, []),
+        ("late", 12.0, ["early", "morning"]),
+        ("evening", 7.0, ["early", "morning"]),
+        ("evening", 0.0, ["early", "morning", "midday", "afternoon"]),
+        ("evening", None, []),
+        (None, 3.0, []),
+    ],
+)
+def test_departed_hour_blocks_follow_exact_hours(
+    fitted_priors, target: str | None, hours_out: float | None, expected: list[str]
+) -> None:
+    """Two flights 6-24h out can have different blocks gone, so exact hours matter."""
+    res = predict_standby_day(
+        _live_request(target_hour_block=target, hours_until_departure=hours_out),
+        fitted_priors,
+        include_neighbors=False,
+    )
+    assert [h.hour_block for h in res.hour_blocks if h.departed] == expected
+
+
+def test_dashboard_takes_exact_hours_until_departure(repo_root: Path) -> None:
+    """The dashboard control is a number, not a range whose stand-in value drops blocks."""
+    html = (repo_root / "dashboard" / "index.html").read_text(encoding="utf-8")
+    assert '<input id="pred-horizon" type="number"' in html
+
+
+def test_live_open_seats_imply_a_flight_in_the_target_block(fitted_priors) -> None:
+    """Entering live open seats guarantees at least one simulated flight in that block."""
+    base = predict_standby_day(
+        PredictionRequest(dest="ABE", flight_date=date(2027, 2, 10)),
+        fitted_priors,
+        include_neighbors=False,
+    )
+    sparse = min(base.hour_blocks, key=lambda h: h.expected_flights)
+    assert sparse.expected_flights < 1.0
+    live = predict_standby_day(
+        _live_request(
+            dest="ABE",
+            open_seats_override=40,
+            standbys_ahead_override=0,
+            hours_until_departure=1.0,
+            target_hour_block=sparse.hour_block,
+        ),
+        fitted_priors,
+        include_neighbors=False,
+    )
+    block = next(h for h in live.hour_blocks if h.hour_block == sparse.hour_block)
+    assert block.expected_flights == 1.0
+    assert block.seat_avail_prob > 0.85
+
 
 def test_daily_flight_count_is_steady(fitted_priors) -> None:
     """A route with ~2 daily flights split over 6 banks never simulates a zero-flight day."""
@@ -391,3 +461,20 @@ def test_holiday_multipliers_do_not_double_count_season(repo_root: Path, fitted_
     assert len(means) == 6
     ratio = means["predicted"] / means["est_open_seats_adjusted"]
     assert ratio.between(0.97, 1.03).all(), ratio.to_dict()
+
+
+def test_holiday_days_share_their_window_cancel_rate(fitted_priors) -> None:
+    """Per-day cancel multipliers would encode single storms, so only open seats vary by day."""
+    deltas = fitted_priors.holiday_deltas
+    split = [key for key in deltas if "|" in key]
+    assert len(split) == 8
+    for key in split:
+        assert deltas[key]["cancel_mult"] == deltas[key.split("|", 1)[0]]["cancel_mult"], key
+    assert deltas["Thanksgiving|0"]["open_mult"] > deltas["Thanksgiving|3"]["open_mult"]
+
+
+def test_committed_priors_match_committed_extract(repo_root: Path, fitted_priors) -> None:
+    """The committed priors JSON matches a refit on the committed flight extract."""
+    refit = load_default_priors(repo_root=repo_root, force_refit=True)
+    assert refit.tier3 == fitted_priors.tier3
+    assert refit.holiday_deltas == fitted_priors.holiday_deltas

@@ -676,8 +676,8 @@ def predict_standby_day(
             if s["hb"] == target_hb:
                 s["expected_flights"] = max(1.0, float(s["expected_flights"]))
     live_slots = [s for s in slots if s["hb"] not in departed]
-    if departed or request.open_seats_override is not None:
-        eff_daily = sum(float(s["expected_flights"]) for s in live_slots)
+    if request.open_seats_override is not None:
+        eff_daily = sum(float(s["expected_flights"]) for s in slots)
 
     draws = int(request.draws or priors.meta.get("simulation_draws", pred_cfg.simulation_draws))
     base_seed = int(
@@ -846,8 +846,14 @@ def predict_standby_day(
             f"International route (v1): derived from BTS T-100 monthly load factor ({route_info['lf'] * 100:.1f}%) and ~{eff_daily:.1f} daily departures; no flight-level OTP hour blocks."
         )
     else:
+        remaining = sum(float(s["expected_flights"]) for s in live_slots)
+        depth = (
+            f"~{remaining:.1f} of ~{eff_daily:.1f} daily departures still to come"
+            if departed
+            else f"~{eff_daily:.1f} scheduled daily departures"
+        )
         drivers.append(
-            f"Backup depth: ~{eff_daily:.1f} scheduled daily departures across ORD → {dest_u} give multiple fallback chances if an earlier bank fills or disrupts."
+            f"Backup depth: {depth} across ORD → {dest_u} give multiple fallback chances if an earlier bank fills or disrupts."
         )
         if best_hb is not None:
             drivers.append(

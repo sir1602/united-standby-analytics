@@ -103,6 +103,9 @@ def _fit_holiday_deltas(
     The denominator is the predictor's own expectation *before* any holiday adjustment, for
     the same route, month, day of week, and hour block. Dividing by a year-round average
     instead would count seasonality twice, because the priors are already month-specific.
+
+    Only ``open_mult`` is fitted per day. Cancellations cluster in a few storms, so a per-day
+    cancel rate would record which day a past storm hit; days share their window's rate.
     """
     # Imported here because the simulator module imports this one.
     from standby.prediction.simulator import resolve_hour_block_slots
@@ -140,9 +143,11 @@ def _fit_holiday_deltas(
 
     out: dict[str, dict[str, float]] = {}
     for key in sorted(acc):
-        n_all, canc, exp_canc, n_perf, opened, exp_open = acc[key]
+        n_all, _, _, n_perf, opened, exp_open = acc[key]
         if n_perf == 0 or exp_open <= 0 or ("|" in key and n_all < min_regime_n):
             continue
+        window = key.split("|", 1)[0]
+        _, canc, exp_canc, _, _, _ = acc[window]
         out[key] = {
             "open_mult": round(min(2.0, max(0.5, opened / exp_open)), 4),
             "cancel_mult": round(min(2.2, max(0.6, canc / max(1e-9, exp_canc))), 4),
