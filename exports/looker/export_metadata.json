@@ -1,6 +1,6 @@
 {
   "bi_target": "looker_studio",
-  "generated_at_utc": "2026-11-18T19:43:33Z",
+  "generated_at_utc": "2026-12-24T03:09:41Z",
   "hub": "ORD",
   "years": [
     2019,
@@ -21,26 +21,26 @@
     "looker_flights.csv": {
       "rows": 100000,
       "columns": 67,
-      "bytes": 48947197,
-      "sha256": "08825356ddaab8ba3807ce6da296a50f37c544ee01404069be798fb768dcbc28"
+      "bytes": 49170004,
+      "sha256": "7a1fc6250f4fafbfe9c158939fd2a0e864b0fa0c7771714b62969853c974c3d7"
     },
     "looker_route_month.csv": {
       "rows": 20877,
       "columns": 42,
-      "bytes": 7482202,
-      "sha256": "380c9add5d35ea1e6a55ffc5c73647019e241ccddc187b20800a06cbc575a8e5"
+      "bytes": 7517803,
+      "sha256": "8052f67146915fc45439abf28cea07588a8de1d6bde1e1f37b88aaa45debf701"
     },
     "looker_route_summary.csv": {
       "rows": 348,
       "columns": 29,
-      "bytes": 95688,
-      "sha256": "d19df8dea2504ef4990a565d00f88d3a00ddf42c682859bf73b7ce851548e814"
+      "bytes": 95706,
+      "sha256": "fe0de0ea8df2ae6a23fcac9b5823a7fe0a2abee28d8912b8d1f77b817ed6e089"
     },
     "looker_validation_summary.csv": {
       "rows": 45,
       "columns": 7,
-      "bytes": 6132,
-      "sha256": "1ab4cc411d3ca0628a95c953ea09845d5c9a4b0b85d9c612896caebf37507db6"
+      "bytes": 6133,
+      "sha256": "565c9e126d9d39cc30494afc559e54e552f8bc36b6021c6ec2004877709a559d"
     }
   }
 }

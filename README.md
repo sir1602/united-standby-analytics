@@ -78,7 +78,7 @@ All raw files are verified for SHA-256 checksum and row count via [`data/manifes
 Full mathematical specifications and leakage boundary proofs are documented in [`docs/index_methodology.md`](docs/index_methodology.md) and [`docs/phase0_validation_report.md`](docs/phase0_validation_report.md).
 
 1. **3-Tier Aircraft & Seat Resolution (`100.0000%` Performed Flights):**
-   - Resolves `TAIL_NUM` strictly via `TAIL_OVERRIDE` (`152` curated overrides) → `FAA_MASTER` → `FAA_DEREG` (filtered to commercial airliner manufacturers and `faa_tc_max_seats >= 20`, rejecting `9,263` Stearman/GA/drone N-number collisions), achieving **`814,847 / 814,847` (`100.0000%`)** exact `seats_config` resolution on performed flights (`0` unmatched performed).
+   - Resolves `TAIL_NUM` strictly via `TAIL_OVERRIDE` (`152` curated overrides) → `FAA_MASTER` → `FAA_DEREG` (filtered to commercial airliner manufacturers and `faa_tc_max_seats >= 20`, rejecting `9,308` Stearman/GA/drone N-number collisions), achieving **`814,847 / 814,847` (`100.0000%`)** exact `seats_config` resolution on performed flights (`0` unmatched performed).
 2. **3-Tier T-100 Load Factor Join & Modeled Adjustments:**
    - Domestic load factors resolve via `CARRIER_ROUTE_MONTH_TYPE` (`98.02%`) → `CARRIER_ROUTE_MONTH` (`1.98%`) → `ROUTE_MONTH` (`0.002%`), recorded in `lf_source`, with multi-brand CPA spokes (`OO`, `YX`, `2023 ZW`) flagged via `is_shared_regional_spoke`.
    - Base estimates (`est_load_factor`, `est_passengers`, `est_open_seats`) are kept separate from modeled adjustments (`est_lf_adjusted`, `est_open_seats_adjusted`), which apply damped monthly-relative TSA (`alpha = 0.35`, clipped `[0.80, 1.20]`) and 6 departure hour-block multipliers (`early` `05–08`: `0.9514`, `morning` `08–11`: `1.0207`, `midday` `11–14`: `0.9910`, `afternoon` `14–17`: `1.0108`, `evening` `17–20`: `1.0306`, `late` `20–05`: `0.9315`). Missing T-100 matches enforce **`SC-5` (`est_* = NULL`, `soi_* = NULL`)** — zero silent imputation.
@@ -101,12 +101,12 @@ $$\text{SOI} = 0.50 \cdot S_{\text{open}} + 0.20 \cdot S_{\text{disp}} + 0.20 \c
 
 | Pillar / Gate | Key Metric | Full-Dataset Result | Status / Threshold |
 |---|---|---|---|
-| **FAA Aircraft & Seat Resolution** | Performed flights (`814,847`) resolved to exact `seats_config` | **`100.0000%`** (`814,847 / 814,847`; `9,263` Stearman/GA collisions rejected) | **PASS** (`0` unmatched performed) |
+| **FAA Aircraft & Seat Resolution** | Performed flights (`814,847`) resolved to exact `seats_config` | **`100.0000%`** (`814,847 / 814,847`; `9,308` Stearman/GA collisions rejected) | **PASS** (`0` unmatched performed) |
 | **Section 7 Sanity Checks** | `SC-1` bounds, `SC-2` OTP/T-100 (`+0.16%` ML), `SC-3` max seat diff (`5.68%`), `SC-4` UA LF (`82.89%`), `SC-5` zero imputation (`0` violations) | **`5 / 5` Passed** (`0` failures) | **PASS** |
-| **Pillar 1: Fixed Holdout (`2025–2026`)** | Temporal consistency (`soi_planning` trained `2019,2023,2024` vs. `soi_historical`, `n = 309,930` paired) | **Spearman $\rho = 0.6530$**, **Top-Decile Lift = `5.31x`**, Coverage `99.22%` | **PASS** ($\rho \ge 0.55$, lift $\ge 3.0\times$) |
-| **Pillar 1: Walk-Forward (`2023–2026`)** | Expanding `train.year < eval.year` (`n = 616,564` paired) | **Spearman $\rho = 0.6306$**, **Top-Decile Lift = `5.31x`**, Coverage `99.33%` | **PASS** (`2019` `soi_planning` = `100% NULL`) |
-| **Pillar 2: Face Validity** | Peak holiday vs. off-peak trough (`soi_historical` mean) | **`late_jan_midweek` `76.99`** > `baseline` `61.73` > `spring_break` `59.32` > `christmas_peak` `51.78` > **`thanksgiving_sunday` `46.39`** (`+30.60` pts, Welch $t=86.31$) | **PASS** (Strictly monotonic, $p \approx 0.0$) |
-| **Pillar 3: Weight Sensitivity** | Rank correlation across 5 alternative weightings (`seat_heavy`, `disruption_heavy`, `backup_heavy`, `equal`, `demand_heavy`) | **Min Spearman $\rho = 0.9010$** (`equal_weights`; `0.9222`–`0.9940` others) | **PASS** ($\rho \ge 0.85$) |
+| **Pillar 1: Fixed Holdout (`2025–2026`)** | Temporal consistency (`soi_planning` trained `2019,2023,2024` vs. `soi_historical`, `n = 309,930` paired) | **Spearman $\rho = 0.6587$**, **Top-Decile Lift = `5.38x`**, Coverage `99.22%` | **PASS** ($\rho \ge 0.55$, lift $\ge 3.0\times$) |
+| **Pillar 1: Walk-Forward (`2023–2026`)** | Expanding `train.year < eval.year` (`n = 616,564` paired) | **Spearman $\rho = 0.6364$**, **Top-Decile Lift = `5.38x`**, Coverage `99.33%` | **PASS** (`2019` `soi_planning` = `100% NULL`) |
+| **Pillar 2: Face Validity** | Peak holiday vs. off-peak trough (`soi_historical` mean) | **`late_jan_midweek` `77.59`** > `baseline` `62.82` > `spring_break` `60.47` > `christmas_peak` `53.04` > **`thanksgiving_sunday` `47.57`** (`+30.02` pts, Welch $t=84.83$) | **PASS** (Strictly monotonic, $p \approx 0.0$) |
+| **Pillar 3: Weight Sensitivity** | Rank correlation across 5 alternative weightings (`seat_heavy`, `disruption_heavy`, `backup_heavy`, `equal`, `demand_heavy`) | **Min Spearman $\rho = 0.9006$** (`equal_weights`; `0.9211`–`0.9939` others) | **PASS** ($\rho \ge 0.85$) |
 
 > **Mandatory Consistency vs. Ground Truth Caveat:** Both `soi_planning` and `soi_historical` rely on **BTS T-100 monthly load factors** as their capacity baseline because public aviation datasets do not contain flight-level gate standby clearance outcomes. Accordingly, **time-based backtesting measures temporal consistency between the advance-planning heuristic and the post-hoc operational proxy — NOT ground-truth non-rev boarding accuracy.**
 
@@ -157,7 +157,7 @@ This repository provides **three zero-cost BI delivery paths** from the same val
 | UNITED STANDBY OPPORTUNITY EXPLORER (ORD HUB)                                [Index Mode: Plan v] |
 | [!] 0-100 Heuristic — NOT a Boarding Probability | Hour/day deltas = OTP + modeled adjustments    |
 +---------------------------------------------------------------------------------------------------+
-| Selected SOI: 58.1 | T-100 LF: 82.8% | Dep Delay 15+: 22.2% | Cancel: 2.0% | Open: 19.2 (Med 14.0)|
+| Selected SOI: 59.3 | T-100 LF: 82.0% | Dep Delay 15+: 22.2% | Cancel: 2.0% | Open: 20.0 (Med 15.0)|
 +---------------------------------------------------+-----------------------------------------------+
 | VIEW 2: ORD Hub-and-Spoke Route Map (348 dests)   | VIEW 3: Hour-Block x Day-of-Week SOI Heatmap  |
 | VIEW 4: Route & Carrier Drill-Down (Shared CPA)   | VIEW 5: Holiday & TSA Seasonal Demand Curve   |

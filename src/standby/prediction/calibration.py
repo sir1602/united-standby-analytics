@@ -11,12 +11,7 @@ import numpy as np
 import pandas as pd
 
 from standby.config import StandbyConfig
-from standby.prediction.priors import (
-    HOUR_BLOCK_TO_IDX,
-    PredictorPriors,
-    fit_predictor_priors,
-    refresh_stale_adjustments,
-)
+from standby.prediction.priors import HOUR_BLOCK_TO_IDX, PredictorPriors, fit_predictor_priors
 from standby.prediction.simulator import holiday_adjustment
 from standby.scoring.holidays import holiday_name
 
@@ -166,7 +161,6 @@ def evaluate_walk_forward_calibration(
     Measures how well the hierarchical prior model predicts flight-level open-seat availability
     ``P(not cancelled and est_open_seats_adjusted >= k)`` across out-of-sample years.
     """
-    flights_df = refresh_stale_adjustments(flights_df, config)
     fdf = flights_df.copy()
     fdf["year_int"] = pd.to_numeric(fdf["year"], errors="coerce").astype("Int64")
     fdf["month_int"] = pd.to_numeric(fdf["month"], errors="coerce").astype("Int64")

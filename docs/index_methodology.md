@@ -122,8 +122,8 @@ Full-dataset validation was executed on **`830,941` `ORD` `UA` flights** (`814,8
 | **2026** *(Jan–Aug)* | 136,611 | 132,883 | 3,728 | 132,883 (100.0% perf.) | 136,074 | 99.61% |
 | **Total** | **830,941** | **814,847** | **16,094** | **814,847** | **626,838** | **99.33%** *(2023–2026)* |
 
-- **`soi_historical` Distribution ($n=814,847$):** Min `4.58`, P10 `40.53`, P25 `49.62`, Median `61.79`, Mean `61.73`, P75 `74.03`, P90 `83.02`, Max `100.00`, Std `15.99`.
-- **`soi_planning` Distribution ($n=626,838$):** Min `2.04`, P10 `37.61`, P25 `46.77`, Median `57.97`, Mean `58.09`, P75 `69.74`, P90 `78.97`, Max `98.20`, Std `15.65`.
+- **`soi_historical` Distribution ($n=814,847$):** Min `6.04`, P10 `41.94`, P25 `51.01`, Median `63.07`, Mean `62.82`, P75 `74.74`, P90 `83.56`, Max `100.00`, Std `15.66`.
+- **`soi_planning` Distribution ($n=626,838$):** Min `2.04`, P10 `39.05`, P25 `48.15`, Median `59.30`, Mean `59.25`, P75 `70.71`, P90 `79.66`, Max `98.20`, Std `15.37`.
 - **Invariants:** `SC-5` (`0` silent imputation violations), `SOI-BOUNDS` (`0` out-of-bounds values across all 10 score/sub-score columns), `min_year_soi_planning_non_null = 0`, `is_cancelled` `soi_historical` non-null `= 0`.
 
 ### 3.2 Pillar 1: Time-Based Backtest (`soi_planning` vs. `soi_historical`)
@@ -132,46 +132,46 @@ Full-dataset validation was executed on **`830,941` `ORD` `UA` flights** (`814,8
 
 | Backtest Regime | Train Years | Eval Years | Paired Flights | Planning Coverage | Spearman $\rho$ | Top-Decile Hit Rate (Lift) | Bottom-Decile Hit Rate (Lift) | MAE | RMSE |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
-| **Fixed Holdout** | `2019, 2023, 2024` | `2025–2026` | 309,930 | 99.22% | **0.6530** | **53.12% (5.31x)** | 38.91% (3.89x) | 11.46 | 14.68 |
-| **Walk-Forward: 2023** | `2019` | `2023` | 147,149 | 98.44% | 0.5645 | 51.55% (5.16x) | 34.68% (3.47x) | 11.29 | 14.61 |
-| **Walk-Forward: 2024** | `2019, 2023` | `2024` | 158,605 | 99.83% | 0.6610 | 56.93% (5.69x) | 40.92% (4.09x) | 9.98 | 13.10 |
-| **Walk-Forward: 2025** | `2019, 2023, 2024` | `2025` | 178,453 | 99.43% | 0.6877 | 55.33% (5.53x) | 42.08% (4.21x) | 10.38 | 13.44 |
-| **Walk-Forward: 2026** | `2019, 2023–2025` | `2026` | 132,357 | 99.61% | 0.6543 | 54.63% (5.46x) | 37.80% (3.78x) | 12.01 | 15.21 |
-| **Walk-Forward Combined** | *Expanding* | `2023–2026` | **616,564** | **99.33%** | **0.6306** | **53.11% (5.31x)** | 38.37% (3.84x) | 10.84 | 14.04 |
+| **Fixed Holdout** | `2019, 2023, 2024` | `2025–2026` | 309,930 | 99.22% | **0.6587** | **53.85% (5.38x)** | 39.25% (3.92x) | 11.15 | 14.29 |
+| **Walk-Forward: 2023** | `2019` | `2023` | 147,149 | 98.44% | 0.5704 | 52.21% (5.22x) | 34.47% (3.45x) | 11.02 | 14.27 |
+| **Walk-Forward: 2024** | `2019, 2023` | `2024` | 158,605 | 99.83% | 0.6663 | 57.64% (5.76x) | 40.87% (4.09x) | 9.73 | 12.79 |
+| **Walk-Forward: 2025** | `2019, 2023, 2024` | `2025` | 178,453 | 99.43% | 0.6936 | 55.78% (5.58x) | 42.18% (4.22x) | 10.10 | 13.07 |
+| **Walk-Forward: 2026** | `2019, 2023–2025` | `2026` | 132,357 | 99.61% | 0.6590 | 55.48% (5.55x) | 38.03% (3.80x) | 11.70 | 14.84 |
+| **Walk-Forward Combined** | *Expanding* | `2023–2026` | **616,564** | **99.33%** | **0.6364** | **53.81% (5.38x)** | 38.86% (3.89x) | 10.57 | 13.69 |
 
-All gates pass comfortably: Fixed Holdout $\rho = 0.6530 \ge 0.55$, Walk-Forward Combined $\rho = 0.6306 \ge 0.55$, Top-Decile Lift $= 5.31\times \ge 3.0\times$, and Coverage $= 99.22\% \ge 95\%$. Notice that 2023 ($\rho = 0.5645$) is lowest because it relies solely on pre-COVID 2019 priors, jumping immediately to $\rho = 0.6610$–$0.6877$ once post-COVID 2023–2024 network structure enters the training window.
+All gates pass comfortably: Fixed Holdout $\rho = 0.6587 \ge 0.55$, Walk-Forward Combined $\rho = 0.6364 \ge 0.55$, Top-Decile Lift $= 5.38\times \ge 3.0\times$, and Coverage $= 99.22\% \ge 95\%$. Notice that 2023 ($\rho = 0.5704$) is lowest because it relies solely on pre-COVID 2019 priors, jumping immediately to $\rho = 0.6663$–$0.6936$ once post-COVID 2023–2024 network structure enters the training window.
 
 ### 3.3 Pillar 2: Face-Validity Checks (Peak Holidays vs. Off-Peak Troughs)
 
 | Travel Window | `soi_historical` $n$ | `soi_historical` Mean (Med) | `soi_planning` $n$ | `soi_planning` Mean (Med) | Key Driver & Empirical Insight |
 |---|---:|---:|---:|---:|---|
-| **`late_jan_midweek`** *(Jan 15–31 Tue/Wed)* | 10,109 | **76.99** (78.12) | 7,936 | **67.33** (68.69) | Deepest off-peak trough ($S_{\text{open, hist}} = 80.93$, $S_{\text{demand, hist}} = 89.16$). |
-| **`all_flights_baseline`** | 814,847 | **61.73** (61.79) | 626,838 | **58.09** (57.97) | System-wide 56-month baseline. |
-| **`spring_break`** *(Mar 15–31)* | 40,393 | **59.32** (59.56) | 31,724 | **57.54** (57.39) | Spring Break surge ($S_{\text{demand, hist}} = 31.10$). |
-| **`christmas_peak`** *(Dec 20–30)* | 20,278 | **51.78** (50.69) | 14,514 | **53.70** (52.99) | Strong peak suppression ($S_{\text{open, hist}} = 41.94$, $S_{\text{demand, hist}} = 24.06$). |
-| **`thanksgiving_sunday`** *(Year-anchored)* | 2,109 | **46.39** (43.33) | 1,547 | **55.19** (55.07) | Captures `2019-12-01` & `2024-12-01`; `soi_historical` drops $-30.60$ pts below Jan trough ($S_{\text{demand, hist}} = 0.79$). |
-| *Sub-slice:* `christmas_eve_and_day` *(Dec 24–25)* | 3,216 | **65.21** (65.71) | 2,322 | **53.15** (52.60) | **Bimodal holiday effect:** Dec 24–25 flies lighter loads ($S_{\text{open, hist}} = 63.99$) than Dec 20–23 & 26–30 (`49.25`). |
-| *Sub-slice:* `christmas_peak_excl_eve_day` | 17,062 | **49.25** (47.83) | 12,192 | **53.80** (53.03) | Excluding Dec 24–25 reveals true holiday peak compression (`49.25`). |
+| **`late_jan_midweek`** *(Jan 15–31 Tue/Wed)* | 10,109 | **77.59** (78.52) | 7,936 | **67.94** (69.25) | Deepest off-peak trough ($S_{\text{open, hist}} = 82.13$, $S_{\text{demand, hist}} = 89.14$). |
+| **`all_flights_baseline`** | 814,847 | **62.82** (63.07) | 626,838 | **59.25** (59.30) | System-wide 56-month baseline. |
+| **`spring_break`** *(Mar 15–31)* | 40,393 | **60.47** (60.83) | 31,724 | **58.75** (58.68) | Spring Break surge ($S_{\text{demand, hist}} = 31.07$). |
+| **`christmas_peak`** *(Dec 20–30)* | 20,278 | **53.04** (52.06) | 14,514 | **55.02** (54.60) | Strong peak suppression ($S_{\text{open, hist}} = 44.46$, $S_{\text{demand, hist}} = 24.06$). |
+| **`thanksgiving_sunday`** *(Year-anchored)* | 2,109 | **47.57** (45.05) | 1,547 | **56.41** (56.43) | Captures `2019-12-01` & `2024-12-01`; `soi_historical` drops $-30.02$ pts below Jan trough ($S_{\text{demand, hist}} = 0.79$). |
+| *Sub-slice:* `christmas_eve_and_day` *(Dec 24–25)* | 3,216 | **66.26** (66.75) | 2,322 | **54.48** (54.08) | **Bimodal holiday effect:** Dec 24–25 flies lighter loads ($S_{\text{open, hist}} = 66.08$) than Dec 20–23 & 26–30 (`50.55`). |
+| *Sub-slice:* `christmas_peak_excl_eve_day` | 17,062 | **50.55** (49.29) | 12,192 | **55.12** (54.65) | Excluding Dec 24–25 reveals true holiday peak compression (`50.55`). |
 
 - **Statistical Separation (`late_jan_midweek` vs. `thanksgiving_sunday`):**
-  - `soi_historical`: $\Delta \text{mean} = +30.60$, Welch $t = 86.31$ ($p \approx 0.0$), Mann-Whitney $U$ $p \approx 0.0$.
-  - `soi_planning`: $\Delta \text{mean} = +12.13$, Welch $t = 28.68$ ($p = 1.66 \times 10^{-152}$), Mann-Whitney $U$ $p = 6.99 \times 10^{-165}$.
+  - `soi_historical`: $\Delta \text{mean} = +30.02$, Welch $t = 84.83$ ($p \approx 0.0$), Mann-Whitney $U$ $p \approx 0.0$.
+  - `soi_planning`: $\Delta \text{mean} = +11.53$, Welch $t = 27.67$ ($p = 1.77 \times 10^{-143}$), Mann-Whitney $U$ $p = 1.40 \times 10^{-154}$.
 - **Why `soi_planning` Trough-vs-Peak Separation Narrows:**
   1. In `soi_planning`, the TSA `(month, iso_dow, is_holiday_window)` prior blends `Dec 1` Thanksgiving Sunday (`2019-12-01`, `2024-12-01`) with `Dec 22/29` holiday Sundays, and blends `Jan 15–31` troughs (`is_holiday_window = False`) with `Jan 1–14` vs. non-holiday Jan dynamics while historical November/December T-100 monthly LFs average Dec 24–25 lighter travel with Dec 20–23 peak days.
-  2. Furthermore, `soi_planning` retains `late_jan_midweek` > `all_flights_baseline` > `spring_break` > `christmas_peak` strictly monotonically, and separates `late_jan_midweek` from `thanksgiving_sunday` by `+12.13` points ($p < 10^{-150}$).
+  2. Furthermore, `soi_planning` retains `late_jan_midweek` > `all_flights_baseline` > `spring_break` > `christmas_peak` strictly monotonically, and separates `late_jan_midweek` from `thanksgiving_sunday` by `+11.53` points ($p < 10^{-140}$).
 
 ### 3.4 Pillar 3: Weight Sensitivity Analysis ($n = 814,847$)
 
 | Weighting Scheme | Weights `(open / disp / backup / demand)` | Mean Score | Std | Spearman $\rho$ vs. Baseline | Top-10% Overlap | Bottom-10% Overlap |
 |---|---|---:|---:|---:|---:|---:|
-| **`baseline`** | `0.50 / 0.20 / 0.20 / 0.10` | 61.73 | 15.99 | **1.0000** | 100.00% | 100.00% |
-| **`seat_heavy`** | `0.65 / 0.15 / 0.15 / 0.05` | 60.68 | 18.98 | **0.9833** | 87.46% | 87.34% |
-| **`disruption_heavy`** | `0.40 / 0.30 / 0.20 / 0.10` | 65.99 | 13.62 | **0.9940** | 94.28% | 92.36% |
-| **`backup_heavy`** | `0.40 / 0.15 / 0.35 / 0.10` | 57.87 | 16.50 | **0.9222** | 80.70% | 72.99% |
-| **`equal_weights`** | `0.25 / 0.25 / 0.25 / 0.25` | 61.74 | 12.74 | **0.9010** | 77.02% | 72.45% |
-| **`demand_heavy`** | `0.40 / 0.15 / 0.15 / 0.30` | 58.12 | 14.94 | **0.9665** | 75.37% | 84.28% |
+| **`baseline`** | `0.50 / 0.20 / 0.20 / 0.10` | 62.82 | 15.66 | **1.0000** | 100.00% | 100.00% |
+| **`seat_heavy`** | `0.65 / 0.15 / 0.15 / 0.05` | 62.11 | 18.52 | **0.9824** | 86.73% | 86.80% |
+| **`disruption_heavy`** | `0.40 / 0.30 / 0.20 / 0.10` | 66.86 | 13.38 | **0.9939** | 94.16% | 92.36% |
+| **`backup_heavy`** | `0.40 / 0.15 / 0.35 / 0.10` | 58.74 | 16.32 | **0.9211** | 80.34% | 73.35% |
+| **`equal_weights`** | `0.25 / 0.25 / 0.25 / 0.25` | 62.29 | 12.62 | **0.9006** | 76.87% | 72.17% |
+| **`demand_heavy`** | `0.40 / 0.15 / 0.15 / 0.30` | 58.99 | 14.68 | **0.9647** | 74.55% | 84.61% |
 
-Every alternative weighting achieves $\rho \ge 0.9010$ (well above the `0.85` stability gate), demonstrating that flight opportunity rankings are structurally robust to reasonable weight perturbations.
+Every alternative weighting achieves $\rho \ge 0.9006$ (well above the `0.85` stability gate), demonstrating that flight opportunity rankings are structurally robust to reasonable weight perturbations.
 
 ---
 

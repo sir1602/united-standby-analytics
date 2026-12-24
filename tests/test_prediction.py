@@ -21,7 +21,6 @@ from standby.prediction import (
     load_default_priors,
     predict_standby_day,
 )
-from standby.prediction.priors import refresh_stale_adjustments
 from standby.prediction.simulator import _run_day_monte_carlo, resolve_hour_block_slots
 
 
@@ -442,7 +441,6 @@ def test_daily_flight_count_is_steady(fitted_priors) -> None:
 def test_holiday_multipliers_do_not_double_count_season(repo_root: Path, fitted_priors) -> None:
     """Holiday predictions reproduce mean open seats for the same holiday flights."""
     fdf = pd.read_csv(repo_root / "exports" / "looker" / "looker_flights.csv", low_memory=False)
-    fdf = refresh_stale_adjustments(fdf)
     fdf = fdf.loc[fdf["holiday_name"].notna() & fdf["est_open_seats_adjusted"].notna()]
     fdf = fdf.loc[~fdf["is_cancelled"].astype(bool)]
     cache: dict[tuple[str, str], dict[str, float]] = {}
@@ -475,31 +473,8 @@ def test_holiday_days_share_their_window_cancel_rate(fitted_priors) -> None:
     assert deltas["Thanksgiving|0"]["open_mult"] > deltas["Thanksgiving|3"]["open_mult"]
 
 
-def test_refresh_stale_adjustments_matches_current_multipliers() -> None:
-    """Rows on old multipliers are re-derived; current and unmatched rows are left alone."""
-    df = pd.DataFrame(
-        {
-            "hour_block": ["evening", "evening", "late"],
-            "hour_block_multiplier": [1.04, 1.0306, 0.94],
-            "tsa_demand_multiplier": [1.0, 1.0, 1.0],
-            "est_load_factor": [0.80, 0.80, None],
-            "seats_config": [150, 150, 150],
-            "est_lf_adjusted": [0.832, 0.5, None],
-            "est_passengers_adjusted": [125, 75, None],
-            "est_open_seats_adjusted": [25, 75, None],
-        }
-    )
-    out = refresh_stale_adjustments(df)
-    assert out["hour_block_multiplier"].tolist() == [1.0306, 1.0306, 0.9315]
-    assert out["est_open_seats_adjusted"].tolist()[:2] == [26, 75]
-    assert out["est_passengers_adjusted"].tolist()[:2] == [124, 75]
-    assert pd.isna(out.loc[2, "est_open_seats_adjusted"])
-    assert df["est_open_seats_adjusted"].tolist()[:2] == [25, 75]
-    assert refresh_stale_adjustments(out) is out
-
-
-def test_committed_priors_use_current_hour_multipliers(repo_root: Path, fitted_priors) -> None:
-    """The committed priors JSON matches a refit with the configured multipliers."""
+def test_committed_priors_match_committed_extract(repo_root: Path, fitted_priors) -> None:
+    """The committed priors JSON matches a refit on the committed flight extract."""
     refit = load_default_priors(repo_root=repo_root, force_refit=True)
     assert refit.tier3 == fitted_priors.tier3
     assert refit.holiday_deltas == fitted_priors.holiday_deltas
