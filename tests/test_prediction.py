@@ -21,6 +21,7 @@ from standby.prediction import (
     load_default_priors,
     predict_standby_day,
 )
+from standby.prediction.priors import _season_capped_cancel_mult
 from standby.prediction.simulator import _run_day_monte_carlo, resolve_hour_block_slots
 
 
@@ -381,6 +382,20 @@ def test_dashboard_takes_exact_hours_until_departure(repo_root: Path) -> None:
     assert '<input id="pred-horizon" type="number"' in html
 
 
+def test_dashboard_hours_start_blank_and_clear_with_overrides(repo_root: Path) -> None:
+    """A pre-filled or left-over hours value would drop flights the user never said had left."""
+    html = (repo_root / "dashboard" / "index.html").read_text(encoding="utf-8")
+    tag = html[html.index('<input id="pred-horizon"') :]
+    assert " value=" not in tag[: tag.index("/>")]
+
+    js = (repo_root / "dashboard" / "app.js").read_text(encoding="utf-8")
+    # Initial state plus the three presets without live input; only the live preset sets hours.
+    assert js.count('hours_until_departure: ""') == 4
+    assert js.count("hours_until_departure: 3,") == 1
+    reset = js[js.index('resetLive.addEventListener("click"') :]
+    assert 'state.pred.hours_until_departure = "";' in reset[: reset.index("renderPredictor()")]
+
+
 def test_live_open_seats_imply_a_flight_in_the_target_block(fitted_priors) -> None:
     """Entering live open seats guarantees at least one simulated flight in that block."""
     base = predict_standby_day(
@@ -471,6 +486,19 @@ def test_holiday_days_share_their_window_cancel_rate(fitted_priors) -> None:
     for key in split:
         assert deltas[key]["cancel_mult"] == deltas[key.split("|", 1)[0]]["cancel_mult"], key
     assert deltas["Thanksgiving|0"]["open_mult"] > deltas["Thanksgiving|3"]["open_mult"]
+
+
+def test_one_storm_season_cannot_set_the_holiday_cancel_rate(fitted_priors) -> None:
+    """A season's cancellations stop mattering once its own ratio reaches the cap."""
+    calm = [(5.0, 7.2), (0.0, 5.1), (1.0, 4.3)]
+    storm = _season_capped_cancel_mult([*calm, (62.0, 9.7)])
+    assert storm == pytest.approx(
+        (0.6944 * 7.2 + 0.6 * 5.1 + 0.6 * 4.3 + 2.2 * 9.7) / 26.3, abs=1e-3
+    )
+    assert _season_capped_cancel_mult([*calm, (620.0, 9.7)]) == storm
+    assert _season_capped_cancel_mult([(3.0, 2.0)]) == pytest.approx(1.5)
+    assert _season_capped_cancel_mult([(0.0, 0.0)]) == 1.0
+    assert 1.0 < fitted_priors.holiday_deltas["Thanksgiving"]["cancel_mult"] < 1.5
 
 
 def test_committed_priors_match_committed_extract(repo_root: Path, fitted_priors) -> None:

@@ -87,7 +87,7 @@
       carrier_group: "ALL",
       open_seats_override: "",
       standbys_ahead_override: "",
-      hours_until_departure: 12,
+      hours_until_departure: "",
       target_hour_block: "",
     },
   };
@@ -1523,6 +1523,11 @@
     `;
   }
 
+  // Blank or negative input means the departure time is unknown, not that flights have left.
+  function validHoursOut(raw) {
+    return raw !== "" && Number(raw) >= 0 ? Number(raw) : null;
+  }
+
   function syncPredictorInputs() {
     const p = state.pred;
     const destIn = $("#pred-dest-input");
@@ -1593,8 +1598,7 @@
         carrier_group: routeInfo.intl === 1 ? "ALL" : p.carrier_group,
         open_seats_override: p.open_seats_override === "" ? null : Number(p.open_seats_override),
         standbys_ahead_override: p.standbys_ahead_override === "" ? null : Number(p.standbys_ahead_override),
-        hours_until_departure:
-          hasLive && p.hours_until_departure !== "" ? Number(p.hours_until_departure) : null,
+        hours_until_departure: hasLive ? validHoursOut(p.hours_until_departure) : null,
         target_hour_block: p.target_hour_block || null,
       },
       PRIORS,
@@ -2001,6 +2005,7 @@
       resetLive.addEventListener("click", () => {
         state.pred.open_seats_override = "";
         state.pred.standbys_ahead_override = "";
+        state.pred.hours_until_departure = "";
         state.pred.target_hour_block = "";
         syncPredictorInputs();
         renderPredictor();
@@ -2021,6 +2026,7 @@
             carrier_group: "ALL",
             open_seats_override: "",
             standbys_ahead_override: "",
+            hours_until_departure: "",
             target_hour_block: "",
           });
           if (detailsEl) detailsEl.open = false;
@@ -2033,6 +2039,7 @@
             carrier_group: "ALL",
             open_seats_override: "",
             standbys_ahead_override: "",
+            hours_until_departure: "",
             target_hour_block: "",
           });
           if (detailsEl) detailsEl.open = false;
@@ -2058,6 +2065,7 @@
             carrier_group: "ALL",
             open_seats_override: "",
             standbys_ahead_override: "",
+            hours_until_departure: "",
             target_hour_block: "",
           });
           if (detailsEl) detailsEl.open = false;
