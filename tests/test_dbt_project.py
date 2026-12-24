@@ -682,12 +682,12 @@ def _build_sample_sqlite_db(
                 tsa.tsa_throughput,
                 tsa.tsa_demand_multiplier,
                 CASE LOWER(TRIM(f.hour_block))
-                    WHEN 'early' THEN 0.96
-                    WHEN 'morning' THEN 1.03
-                    WHEN 'midday' THEN 1.00
-                    WHEN 'afternoon' THEN 1.02
-                    WHEN 'evening' THEN 1.04
-                    WHEN 'late' THEN 0.94
+                    WHEN 'early' THEN 0.9514
+                    WHEN 'morning' THEN 1.0207
+                    WHEN 'midday' THEN 0.9910
+                    WHEN 'afternoon' THEN 1.0108
+                    WHEN 'evening' THEN 1.0306
+                    WHEN 'late' THEN 0.9315
                     ELSE 1.00
                 END AS hour_block_multiplier
             FROM int_t100_load_factors f

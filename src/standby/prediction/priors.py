@@ -6,6 +6,7 @@ import calendar
 import json
 import math
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 from standby.config import PredictionConfig, StandbyConfig
+from standby.scoring.holidays import thanksgiving_date
 
 HOUR_BLOCK_NAMES: tuple[str, ...] = (
     "early",
@@ -76,6 +78,77 @@ class PredictorPriors:
             route_carrier_factors=dict(data.get("route_carrier_factors", {})),
             calibration=data.get("calibration"),
         )
+
+
+def holiday_regime_key(d: date, hname: str) -> str:
+    """Return the finest ``holiday_deltas`` key for ``d`` inside holiday window ``hname``.
+
+    Thanksgiving is split by day because Thursday/Friday loads are far lighter than the
+    Wednesday and weekend peaks; Dec 24-25 is split from the surrounding Christmas peak.
+    """
+    if hname == "Thanksgiving":
+        return f"{hname}|{(d - thanksgiving_date(d.year)).days}"
+    if hname == "Christmas / New Year":
+        return f"{hname}|{'eve_day' if d.month == 12 and d.day in (24, 25) else 'peak'}"
+    return hname
+
+
+def _fit_holiday_deltas(
+    fdf: pd.DataFrame,
+    priors: PredictorPriors,
+    min_regime_n: int = 30,
+) -> dict[str, dict[str, float]]:
+    """Fit holiday multipliers as observed / model-expected for the same flights.
+
+    The denominator is the predictor's own expectation *before* any holiday adjustment, for
+    the same route, month, day of week, and hour block. Dividing by a year-round average
+    instead would count seasonality twice, because the priors are already month-specific.
+    """
+    # Imported here because the simulator module imports this one.
+    from standby.prediction.simulator import resolve_hour_block_slots
+
+    if "holiday_name" not in fdf.columns:
+        return {}
+    hol = fdf.loc[
+        fdf["holiday_name"].fillna("").astype(str).str.strip() != "",
+        ["dest", "flight_date", "hour_block", "holiday_name", "is_cancelled_bool"]
+        + ["est_open_seats_adjusted"],
+    ]
+    slot_cache: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
+    # key -> [n_all, canc, expected_canc, n_perf, open, expected_open]
+    acc: dict[str, list[float]] = {}
+    for row in hol.itertuples(index=False):
+        d_str = str(row.flight_date)[:10]
+        d_obj = date.fromisoformat(d_str)
+        ckey = (row.dest, d_str)
+        if ckey not in slot_cache:
+            slots, _, _, _ = resolve_hour_block_slots(row.dest, d_obj, priors, apply_holiday=False)
+            slot_cache[ckey] = {s["hb"]: s for s in slots}
+        slot = slot_cache[ckey].get(row.hour_block)
+        if slot is None:
+            continue
+        hname = str(row.holiday_name).strip()
+        for key in {hname, holiday_regime_key(d_obj, hname)}:
+            a = acc.setdefault(key, [0.0] * 6)
+            a[0] += 1
+            a[1] += float(row.is_cancelled_bool)
+            a[2] += float(slot["cancel_rate"])
+            if not row.is_cancelled_bool and not pd.isna(row.est_open_seats_adjusted):
+                a[3] += 1
+                a[4] += float(row.est_open_seats_adjusted)
+                a[5] += float(slot["mean_open"])
+
+    out: dict[str, dict[str, float]] = {}
+    for key in sorted(acc):
+        n_all, canc, exp_canc, n_perf, opened, exp_open = acc[key]
+        if n_perf == 0 or exp_open <= 0 or ("|" in key and n_all < min_regime_n):
+            continue
+        out[key] = {
+            "open_mult": round(min(2.0, max(0.5, opened / exp_open)), 4),
+            "cancel_mult": round(min(2.2, max(0.6, canc / max(1e-9, exp_canc))), 4),
+            "n": int(n_all),
+        }
+    return out
 
 
 def _round_cell(
@@ -313,34 +386,6 @@ def fit_predictor_priors(
         )
         dow_multipliers[str(dow)] = round(min(1.35, max(0.70, ratio)), 4)
 
-    # Empirical holiday-window effects (mean open-seat ratio & cancel-rate multiplier vs non-holiday)
-    holiday_deltas: dict[str, dict[str, float]] = {}
-    if "holiday_name" in fdf.columns:
-        hol_series = fdf["holiday_name"].fillna("").astype(str).str.strip()
-        non_hol = fdf.loc[hol_series == ""]
-        non_hol_perf = non_hol.loc[
-            ~non_hol["is_cancelled_bool"] & non_hol["est_open_seats_adjusted"].notna()
-        ]
-        base_open = (
-            float(non_hol_perf["est_open_seats_adjusted"].mean())
-            if not non_hol_perf.empty
-            else overall_open_mean
-        )
-        base_canc = float(non_hol["is_cancelled_bool"].mean()) if not non_hol.empty else 0.02
-
-        for hname in sorted(h for h in hol_series.unique() if h):
-            h_df = fdf.loc[hol_series == hname]
-            h_perf = h_df.loc[~h_df["is_cancelled_bool"] & h_df["est_open_seats_adjusted"].notna()]
-            if h_perf.empty:
-                continue
-            open_ratio = float(h_perf["est_open_seats_adjusted"].mean()) / max(1.0, base_open)
-            canc_ratio = float(h_df["is_cancelled_bool"].mean()) / max(0.005, base_canc)
-            holiday_deltas[hname] = {
-                "open_mult": round(min(1.15, max(0.55, open_ratio)), 4),
-                "cancel_mult": round(min(2.2, max(0.6, canc_ratio)), 4),
-                "n": int(len(h_df)),
-            }
-
     # Route-level carrier-group adjustments (MAINLINE vs EXPRESS ratio relative to route average)
     route_carrier_factors: dict[str, dict[str, list[float]]] = {}
     if not perf_all.empty:
@@ -424,17 +469,19 @@ def fit_predictor_priors(
         "horizon_volatility_scale": dict(pred_cfg.horizon_volatility_scale),
     }
 
-    return PredictorPriors(
+    priors = PredictorPriors(
         meta=meta,
         routes=routes,
         tier1=tier1,
         tier2=tier2,
         tier3=tier3,
         tier4=tier4,
-        holiday_deltas=holiday_deltas,
+        holiday_deltas={},
         dow_multipliers=dow_multipliers,
         route_carrier_factors=route_carrier_factors,
     )
+    priors.holiday_deltas = _fit_holiday_deltas(fdf, priors)
+    return priors
 
 
 def save_priors_json(priors: PredictorPriors, path: Path) -> Path:

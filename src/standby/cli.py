@@ -969,6 +969,9 @@ def predict_cmd(
         f"  {'Window':<32} {'Flights':>7} {'Open':>6} {'Canc%':>6} {'Seat%':>7} {'Clear%':>7}"
     )
     for hb in res.hour_blocks:
+        if hb.departed:
+            click.echo(f"  {hb.label:<32} already departed (not counted)")
+            continue
         click.echo(
             f"  {hb.label:<32} {hb.expected_flights:7.1f} {hb.expected_open_seats:6.1f} "
             f"{hb.cancel_rate * 100:5.1f}% {hb.seat_avail_prob * 100:6.0f}% {hb.clearance_prob * 100:6.0f}%"

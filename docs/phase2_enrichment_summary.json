@@ -33,7 +33,7 @@
     "post_override_unmatched_rate_performed": 0.0,
     "post_override_unmatched_non_null": 1,
     "post_override_unmatched_rate_all_non_null": 1e-06,
-    "stearman_collisions_rejected": 9263
+    "stearman_collisions_rejected": 9308
   },
   "aircraft_source_counts_all": {
     "FAA_MASTER": 781292,
@@ -48,20 +48,20 @@
     "FAA_DEREG": 16838
   },
   "lf_source_counts_all": {
-    "CARRIER_ROUTE_MONTH_TYPE": 814497,
-    "CARRIER_ROUTE_MONTH": 16430,
+    "CARRIER_ROUTE_MONTH_TYPE": 814139,
+    "CARRIER_ROUTE_MONTH": 16788,
     "ROUTE_MONTH": 14
   },
   "lf_source_counts_performed": {
-    "CARRIER_ROUTE_MONTH_TYPE": 806852,
-    "CARRIER_ROUTE_MONTH": 7989,
+    "CARRIER_ROUTE_MONTH_TYPE": 806503,
+    "CARRIER_ROUTE_MONTH": 8338,
     "ROUTE_MONTH": 6
   },
   "shared_regional_spoke_flights": 76446,
   "estimate_summary_performed": {
     "seats_config": {
       "non_null": 814847,
-      "mean": 114.3312,
+      "mean": 114.3219,
       "min": 50.0,
       "median": 126.0,
       "max": 364.0
@@ -75,14 +75,14 @@
     },
     "est_passengers": {
       "non_null": 814847,
-      "mean": 94.3256,
+      "mean": 94.3185,
       "min": 0.0,
       "median": 77.0,
       "max": 361.0
     },
     "est_open_seats": {
       "non_null": 814847,
-      "mean": 20.0055,
+      "mean": 20.0034,
       "min": 0.0,
       "median": 15.0,
       "max": 352.0
@@ -96,30 +96,30 @@
     },
     "hour_block_multiplier": {
       "non_null": 814847,
-      "mean": 1.0081,
-      "min": 0.94,
-      "median": 1.02,
-      "max": 1.04
+      "mean": 0.999,
+      "min": 0.9315,
+      "median": 1.0108,
+      "max": 1.0306
     },
     "est_lf_adjusted": {
       "non_null": 814847,
-      "mean": 0.8275,
+      "mean": 0.8201,
       "min": 0.0,
-      "median": 0.8468,
+      "median": 0.8392,
       "max": 1.0
     },
     "est_passengers_adjusted": {
       "non_null": 814847,
-      "mean": 95.1555,
+      "mean": 94.3025,
       "min": 0.0,
       "median": 76.0,
       "max": 364.0
     },
     "est_open_seats_adjusted": {
       "non_null": 814847,
-      "mean": 19.1757,
+      "mean": 20.0194,
       "min": 0.0,
-      "median": 14.0,
+      "median": 15.0,
       "max": 352.0
     }
   },

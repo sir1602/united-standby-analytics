@@ -12,7 +12,12 @@ from datetime import date, timedelta
 from typing import Any
 
 from standby.config import PredictionConfig, StandbyConfig
-from standby.prediction.priors import HOUR_BLOCK_NAMES, HOUR_BLOCK_TO_IDX, PredictorPriors
+from standby.prediction.priors import (
+    HOUR_BLOCK_NAMES,
+    HOUR_BLOCK_TO_IDX,
+    PredictorPriors,
+    holiday_regime_key,
+)
 from standby.scoring.holidays import holiday_name, thanksgiving_date
 
 HOUR_BLOCK_LABELS: dict[str, str] = {
@@ -22,6 +27,16 @@ HOUR_BLOCK_LABELS: dict[str, str] = {
     "afternoon": "Afternoon (14:00–16:59)",
     "evening": "Evening (17:00–19:59)",
     "late": "Late (20:00–04:59)",
+}
+
+# Midpoint local hour of each block, used to tell which blocks have already departed.
+HOUR_BLOCK_MID_HOURS: dict[str, float] = {
+    "early": 6.5,
+    "morning": 9.5,
+    "midday": 12.5,
+    "afternoon": 15.5,
+    "evening": 18.5,
+    "late": 22.0,
 }
 
 DAY_NAMES: tuple[str, ...] = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -134,6 +149,7 @@ class HourBlockPrediction:
     clearance_prob: float
     seat_avail_prob: float
     prior_tier: str
+    departed: bool = False
 
 
 @dataclass(frozen=True)
@@ -187,7 +203,7 @@ class DayPredictionResult:
         return asdict(self)
 
 
-def _holiday_adjustment(
+def holiday_adjustment(
     d: date,
     hname: str | None,
     priors: PredictorPriors,
@@ -196,26 +212,25 @@ def _holiday_adjustment(
     if not hname:
         return 1.0, 1.0, None
 
-    base = priors.holiday_deltas.get(hname, {"open_mult": 0.90, "cancel_mult": 1.05})
+    base = (
+        priors.holiday_deltas.get(holiday_regime_key(d, hname))
+        or priors.holiday_deltas.get(hname)
+        or {"open_mult": 0.90, "cancel_mult": 1.05}
+    )
     open_mult = float(base["open_mult"])
     cancel_mult = float(base["cancel_mult"])
     note: str | None = f"{hname} travel window"
 
-    # Preserve empirical Pillar 2 bimodal nuances (Thanksgiving Sunday peak vs Christmas Eve/Day lull)
     if hname == "Thanksgiving":
-        tg = thanksgiving_date(d.year)
-        if d == tg + timedelta(days=3):  # Thanksgiving Sunday
-            open_mult = min(open_mult, 0.62)
+        offset = (d - thanksgiving_date(d.year)).days
+        if offset == 3:
             note = "Thanksgiving Sunday (historically tightest travel day of year)"
-        elif d == tg:
-            open_mult = max(open_mult, 1.02)
-            note = "Thanksgiving Day (lighter mid-day loads than Wed/Sun peaks)"
+        elif offset == 0:
+            note = "Thanksgiving Day (much lighter loads than the Wed/Sun peaks)"
     elif hname == "Christmas / New Year":
         if d.month == 12 and d.day in (24, 25):
-            open_mult = max(open_mult, 1.04)
             note = "Christmas Eve/Day (historically lighter than Dec 20–23 & 26–30 peaks)"
         else:
-            open_mult = min(open_mult, 0.78)
             note = "Christmas / New Year peak travel window"
 
     return open_mult, cancel_mult, note
@@ -226,6 +241,7 @@ def resolve_hour_block_slots(
     d: date,
     priors: PredictorPriors,
     carrier_group: str = "ALL",
+    apply_holiday: bool = True,
 ) -> tuple[list[dict[str, Any]], bool, float, str | None]:
     """Resolve hierarchical empirical priors for every active hour block on ``(dest, d)``."""
     dest_u = dest.strip().upper()
@@ -237,8 +253,8 @@ def resolve_hour_block_slots(
     is_intl = bool(route_info and route_info.get("intl", 0) == 1)
     m = d.month
     dow = d.isoweekday()
-    hname = holiday_name(d)
-    hol_open_mult, hol_canc_mult, hol_note = _holiday_adjustment(d, hname, priors)
+    hname = holiday_name(d) if apply_holiday else None
+    hol_open_mult, hol_canc_mult, hol_note = holiday_adjustment(d, hname, priors)
     shrink_m = float(priors.meta.get("shrinkage_pseudo_count", 10.0))
 
     # Resolve Tier 3 (route x month) with fallback to annual route average
@@ -380,6 +396,18 @@ def resolve_hour_block_slots(
     return slots, False, eff_daily, hol_note
 
 
+def _departed_hour_blocks(target_hb: str | None, hours_out: float | None) -> set[str]:
+    """Hour blocks that have already left, given ``hours_out`` until the ``target_hb`` flight."""
+    if target_hb is None or hours_out is None:
+        return set()
+    target_mid = HOUR_BLOCK_MID_HOURS[target_hb]
+    return {
+        hb
+        for hb, mid in HOUR_BLOCK_MID_HOURS.items()
+        if mid < target_mid and target_mid - mid >= hours_out
+    }
+
+
 def _run_day_monte_carlo(
     slots: list[dict[str, Any]],
     party_size: int,
@@ -426,6 +454,11 @@ def _run_day_monte_carlo(
             spill_pool = 0.0
             cleared_today = False
             seat_only_today = False
+            # One uniform per day (systematic sampling) spreads a steady daily total of
+            # floor/ceil(expected) flights over the banks. Independent draws per bank would
+            # let small routes have zero-flight days that their schedule never has.
+            sched_u = rng.random()
+            sched_cum = 0.0
             day_corr = 0.58
             ind_weight = math.sqrt(
                 max(0.04, 1.0 - hub_irrops_corr * hub_irrops_corr - day_corr * day_corr)
@@ -437,9 +470,9 @@ def _run_day_monte_carlo(
                     continue
 
                 # Determine number of scheduled departures in this bank
-                base_f = int(math.floor(exp_f))
-                frac_f = exp_f - base_f
-                n_flights = base_f + (1 if rng.random() < frac_f else 0)
+                sched_prev = sched_cum
+                sched_cum += exp_f
+                n_flights = math.floor(sched_cum + sched_u) - math.floor(sched_prev + sched_u)
                 if n_flights == 0 and slot is active_slots[0] and len(active_slots) == 1:
                     n_flights = 1
                 if n_flights == 0:
@@ -631,6 +664,21 @@ def predict_standby_day(
         dest=dest_u, d=d, priors=priors, carrier_group=cg
     )
 
+    # Live input for a known departure: banks that have already left cannot be boarded.
+    departed = (
+        _departed_hour_blocks(target_hb, request.hours_until_departure)
+        if has_live and not is_intl
+        else set()
+    )
+    if request.open_seats_override is not None and target_hb is not None and not is_intl:
+        # The traveler is looking at a real flight in this bank, so at least one exists.
+        for s in slots:
+            if s["hb"] == target_hb:
+                s["expected_flights"] = max(1.0, float(s["expected_flights"]))
+    live_slots = [s for s in slots if s["hb"] not in departed]
+    if departed or request.open_seats_override is not None:
+        eff_daily = sum(float(s["expected_flights"]) for s in live_slots)
+
     draws = int(request.draws or priors.meta.get("simulation_draws", pred_cfg.simulation_draws))
     base_seed = int(
         request.seed
@@ -654,7 +702,7 @@ def predict_standby_day(
     )
 
     sim = _run_day_monte_carlo(
-        slots=slots,
+        slots=live_slots,
         party_size=party_size,
         queue_mean=queue_mean,
         queue_is_exact_override=queue_is_exact,
@@ -677,6 +725,7 @@ def predict_standby_day(
     weight_total = 0.0
     for s in slots:
         ef = float(s["expected_flights"])
+        has_left = s["hb"] in departed
         hb_open = (
             float(request.open_seats_override)
             if (
@@ -693,12 +742,13 @@ def predict_standby_day(
                 expected_open_seats=round(hb_open, 1),
                 open_seats_std=round(float(s["std_open"]), 1),
                 cancel_rate=round(float(s["cancel_rate"]), 4),
-                clearance_prob=round(float(sim["hb_probs"][s["hb"]]), 4),
-                seat_avail_prob=round(float(sim["hb_seat_probs"][s["hb"]]), 4),
+                clearance_prob=round(float(sim["hb_probs"].get(s["hb"], 0.0)), 4),
+                seat_avail_prob=round(float(sim["hb_seat_probs"].get(s["hb"], 0.0)), 4),
                 prior_tier=s["prior_tier"],
+                departed=has_left,
             )
         )
-        if ef > 0:
+        if ef > 0 and not has_left:
             weighted_open_sum += hb_open * ef
             weighted_canc_sum += float(s["cancel_rate"]) * ef
             weight_total += ef
@@ -706,7 +756,8 @@ def predict_standby_day(
     avg_open = weighted_open_sum / weight_total if weight_total > 0 else 0.0
     avg_canc = weighted_canc_sum / weight_total if weight_total > 0 else 0.0
 
-    viable_hbs = [h for h in hb_preds if h.expected_flights >= 0.20] or hb_preds
+    open_hbs = [h for h in hb_preds if not h.departed]
+    viable_hbs = [h for h in open_hbs if h.expected_flights >= 0.20] or open_hbs
     best_hb = max(viable_hbs, key=lambda h: h.clearance_prob) if viable_hbs else None
 
     # ±3 day flexible-date comparison strip (advance-prior baseline across nearby days)
@@ -811,6 +862,12 @@ def predict_standby_day(
     elif d.isoweekday() in (4, 5, 7):
         drivers.append(
             f"{DAY_NAMES[d.isoweekday() - 1]} historically sees elevated leisure/business demand out of ORD."
+        )
+    if departed:
+        drivers.append(
+            "Already departed and not counted: "
+            + ", ".join(HOUR_BLOCK_LABELS[hb] for hb in HOUR_BLOCK_NAMES if hb in departed)
+            + "."
         )
     if has_live:
         drivers.append(

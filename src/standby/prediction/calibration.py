@@ -12,6 +12,7 @@ import pandas as pd
 
 from standby.config import StandbyConfig
 from standby.prediction.priors import HOUR_BLOCK_TO_IDX, PredictorPriors, fit_predictor_priors
+from standby.prediction.simulator import holiday_adjustment
 from standby.scoring.holidays import holiday_name
 
 
@@ -139,9 +140,10 @@ def _predict_flight_mu_sigma(
         mu *= dow_mult
 
     hname = holiday_name(d_obj)
-    if hname and hname in priors.holiday_deltas:
-        mu *= float(priors.holiday_deltas[hname]["open_mult"])
-        canc = min(0.35, canc * float(priors.holiday_deltas[hname]["cancel_mult"]))
+    if hname:
+        open_mult, cancel_mult, _ = holiday_adjustment(d_obj, hname, priors)
+        mu *= open_mult
+        canc = min(0.35, canc * cancel_mult)
 
     return max(0.0, mu), max(2.0, sigma), min(0.35, max(0.002, canc))
 

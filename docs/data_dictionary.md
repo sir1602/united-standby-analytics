@@ -18,7 +18,7 @@ Every column carries an explicit **Confidence Tier** per `src/standby/enrichment
 | **`marts.dim_aircraft`** | 1 row per observed `tail_num` (`1,908` rows) | `tail_num` | — | **22** | `dbt/models/marts/dim_aircraft.sql` |
 | **`marts.dim_airport`** | 1 row per IATA airport station (`349` rows) | `airport_code` | — | **8** | `dbt/models/marts/dim_airport.sql` |
 | **`marts.dim_carrier`** | 1 row per UA-family operating carrier (`9` rows) | `op_carrier` | — | **8** | `dbt/models/marts/dim_carrier.sql` |
-| **`marts.dim_date`** | 1 row per calendar day in scope (`1,777` rows) | `date_day` | — | **14** | `dbt/models/marts/dim_date.sql` |
+| **`marts.dim_date`** | 1 row per calendar day in scope (`1,782` rows) | `date_day` | — | **14** | `dbt/models/marts/dim_date.sql` |
 | **Total BigQuery Marts** | | | | **157** | |
 
 ---
@@ -96,7 +96,7 @@ Every column carries an explicit **Confidence Tier** per `src/standby/enrichment
 | 48 | `tsa_throughput` | `INT64` | `actual` | Nullable | National daily TSA checkpoint screening count on `flight_date`. |
 | 49 | `tsa_demand_multiplier` | `FLOAT64` | `estimated` | Nullable (`[0.80, 1.20]`) | Damped monthly-relative multiplier `CLIP(1.0 + 0.35 * (tsa_ratio_month - 1.0), 0.80, 1.20)`. |
 | 50 | `tsa_ratio_year` | `FLOAT64` | `estimated` | Nullable | Annual-relative TSA ratio `tsa_throughput / mean_year(tsa_throughput)` used in `S_demand`. |
-| 51 | `hour_block_multiplier` | `FLOAT64` | `estimated` | NOT NULL | Intraday bank multiplier from `config/standby.yaml` (`0.94`–`1.04`). |
+| 51 | `hour_block_multiplier` | `FLOAT64` | `estimated` | NOT NULL | Intraday bank multiplier from `config/standby.yaml` (`0.9315`–`1.0306`, normalized per `D-42`). |
 | 52 | `est_lf_adjusted` | `FLOAT64` | `estimated` | Nullable (`[0, 1]`) | Modeled `CLIP(est_load_factor * tsa_demand_multiplier * hour_block_multiplier, 0.0, 1.0)`. |
 | 53 | `est_passengers_adjusted` | `INT64` | `estimated` | Nullable | Modeled `ROUND(seats_config * est_lf_adjusted)`. |
 | 54 | `est_open_seats_adjusted` | `INT64` | `estimated` | Nullable | Modeled `seats_config - est_passengers_adjusted` (input to `S_open`). |
@@ -242,7 +242,7 @@ Every column carries an explicit **Confidence Tier** per `src/standby/enrichment
 
 ## 6. `marts.dim_date` (`14` Columns)
 
-*Grain:* 1 row per calendar day across `2019` and `2023-01-01`–`2026-11-12` (`1,777` days).
+*Grain:* 1 row per calendar day across `2019` and `2023-01-01`–`2026-11-17` (`1,782` days).
 
 | # | Column Name | BigQuery Type | Confidence Tier | Nullable / Condition | Description & Provenance |
 |---:|---|---|---|---|---|
