@@ -21,6 +21,7 @@ from standby.prediction import (
     load_default_priors,
     predict_standby_day,
 )
+from standby.prediction.simulator import _run_day_monte_carlo, resolve_hour_block_slots
 
 
 @pytest.fixture(scope="module")
@@ -207,6 +208,13 @@ def test_python_and_js_simulator_bit_for_bit_parity(repo_root: Path, fitted_prio
             "target_hour_block": "evening",
         },
         {
+            "dest": "ABE",
+            "flight_date": "2026-12-24",
+            "party_size": 1,
+            "priority": "SA2",
+            "carrier_group": "ALL",
+        },
+        {
             "dest": "CUN",
             "flight_date": "2026-07-18",
             "party_size": 2,
@@ -294,3 +302,92 @@ def test_fit_predictor_priors_strict_max_year_filter(repo_root: Path) -> None:
 
     priors = fit_predictor_priors(flights_df, route_month_df, route_summary_df, max_year=2023)
     assert all(y <= 2023 for y in priors.meta["trained_years"])
+
+
+def _live_request(**overrides) -> PredictionRequest:
+    kwargs = {
+        "dest": "MCO",
+        "flight_date": date(2027, 2, 10),
+        "open_seats_override": 2,
+        "standbys_ahead_override": 6,
+        "hours_until_departure": 3.0,
+        "target_hour_block": "evening",
+    }
+    return PredictionRequest(**{**kwargs, **overrides})
+
+
+def test_live_odds_ignore_departed_hour_blocks(fitted_priors) -> None:
+    """With an evening flight 3h out, earlier banks are gone and cannot lift whole-day odds."""
+    near = predict_standby_day(_live_request(), fitted_priors, include_neighbors=False)
+    assert [h.hour_block for h in near.hour_blocks if h.departed] == [
+        "early",
+        "morning",
+        "midday",
+        "afternoon",
+    ]
+    assert all(h.clearance_prob == 0.0 for h in near.hour_blocks if h.departed)
+    assert near.best_hour_block is not None and near.best_hour_block.startswith(("Evening", "Late"))
+
+    # Days ahead, every bank is still catchable, so the odds are higher.
+    far = predict_standby_day(
+        _live_request(hours_until_departure=96.0), fitted_priors, include_neighbors=False
+    )
+    assert not any(h.departed for h in far.hour_blocks)
+    assert near.whole_day_prob < far.whole_day_prob - 0.30
+
+
+def test_daily_flight_count_is_steady(fitted_priors) -> None:
+    """A route with ~2 daily flights split over 6 banks never simulates a zero-flight day."""
+    slots = [
+        {
+            "hb": hb,
+            "expected_flights": 2.0 / 6.0,
+            "mean_open": 60.0,
+            "std_open": 2.0,
+            "mean_seats": 100.0,
+            "cancel_rate": 0.0,
+            "n_eff": 60.0,
+        }
+        for hb in ("early", "morning", "midday", "afternoon", "evening", "late")
+    ]
+    sim = _run_day_monte_carlo(
+        slots=slots,
+        party_size=1,
+        queue_mean=0.0,
+        queue_is_exact_override=True,
+        open_override=None,
+        target_hb=None,
+        vol_scale=0.1,
+        is_intl=False,
+        hub_irrops_corr=0.35,
+        spillover_seats=18.0,
+        spillover_decay=0.5,
+        draws=2000,
+        seed=42,
+    )
+    assert sim["whole_day_prob"] == 1.0
+
+
+def test_holiday_multipliers_do_not_double_count_season(repo_root: Path, fitted_priors) -> None:
+    """Holiday predictions reproduce mean open seats for the same holiday flights."""
+    fdf = pd.read_csv(repo_root / "exports" / "looker" / "looker_flights.csv", low_memory=False)
+    fdf = fdf.loc[fdf["holiday_name"].notna() & fdf["est_open_seats_adjusted"].notna()]
+    fdf = fdf.loc[~fdf["is_cancelled"].astype(bool)]
+    cache: dict[tuple[str, str], dict[str, float]] = {}
+    predicted = []
+    for dest, day, hb in zip(fdf["dest"], fdf["flight_date"], fdf["hour_block"], strict=True):
+        key = (dest, day)
+        if key not in cache:
+            slots, _, _, _ = resolve_hour_block_slots(
+                dest, date.fromisoformat(str(day)[:10]), fitted_priors
+            )
+            cache[key] = {s["hb"]: s["mean_open"] for s in slots}
+        predicted.append(cache[key][hb])
+    means = (
+        fdf.assign(predicted=predicted)
+        .groupby("holiday_name")[["est_open_seats_adjusted", "predicted"]]
+        .mean()
+    )
+    assert len(means) == 6
+    ratio = means["predicted"] / means["est_open_seats_adjusted"]
+    assert ratio.between(0.97, 1.03).all(), ratio.to_dict()

@@ -11,12 +11,12 @@
 
 {% macro hour_block_multiplier(hour_block_expr) %}
     case lower(trim({{ hour_block_expr }}))
-        when 'early' then 0.96
-        when 'morning' then 1.03
-        when 'midday' then 1.00
-        when 'afternoon' then 1.02
-        when 'evening' then 1.04
-        when 'late' then 0.94
+        when 'early' then 0.9514
+        when 'morning' then 1.0207
+        when 'midday' then 0.9910
+        when 'afternoon' then 1.0108
+        when 'evening' then 1.0306
+        when 'late' then 0.9315
         else 1.00
     end
 {% endmacro %}

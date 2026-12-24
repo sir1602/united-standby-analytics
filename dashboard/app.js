@@ -244,7 +244,9 @@
       ? (cur.sp_n > 0 ? cur.sp_s / cur.sp_n : null)
       : (cur.sh_n > 0 ? cur.sh_s / cur.sh_n : null);
     const baseSoi2019 = base2019.sh_n > 0 ? base2019.sh_s / base2019.sh_n : null;
-    const soiDelta = soiVal != null && baseSoi2019 != null && state.year !== "2019"
+    // 2019 has no planning score, and planning and historical SOI use different displacement
+    // scales, so a planning-vs-2019 change would not be like for like.
+    const soiDelta = !isPlan && soiVal != null && baseSoi2019 != null && state.year !== "2019"
       ? soiVal - baseSoi2019
       : null;
 
@@ -283,7 +285,7 @@
         <div class="kpi-label">${isPlan ? "Avg Planning SOI" : "Avg Historical SOI"} (0–100)</div>
         <div class="kpi-value-row">
           <div class="kpi-value mono" style="color:${soiColor(soiVal)}">${fmtDec(soiVal, 1)}</div>
-          ${deltaTag(soiDelta, " pts")}
+          ${isPlan ? `<span class="kpi-delta neutral">no '19 planning score</span>` : deltaTag(soiDelta, " pts")}
         </div>
         <div class="kpi-sub">${isPlan ? "Leakage-free ex-ante heuristic" : "Post-hoc realized flights"} · ~${fmtInt(estPop)} flights</div>
         <div class="kpi-bar"><div class="kpi-bar-fill" style="width:${soiVal != null ? Math.min(100, soiVal) : 0}%;background:${soiColor(soiVal)}"></div></div>
@@ -1654,6 +1656,17 @@
         const clearPct = Math.round(hb.clearance_prob * 100);
         const seatPct = Math.round(hb.seat_avail_prob * 100);
         const col = probColor(hb.clearance_prob);
+        if (hb.departed) {
+          return `
+          <div class="hb-card" style="opacity:0.55">
+            <div class="hb-card-top">
+              <div class="hb-card-title">${esc(hb.label)}</div>
+              <span class="badge badge-null">Departed</span>
+            </div>
+            <div class="hb-meta-row"><span>Not counted in today's odds</span></div>
+          </div>
+        `;
+        }
         return `
           <div class="hb-card ${isBest ? "best" : ""}">
             <div class="hb-card-top">

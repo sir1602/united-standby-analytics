@@ -37,12 +37,12 @@ paths:
   exports_dir: exports/tableau
 
 hour_blocks:
-  early:     { start_hour: 5,  end_hour: 8,  load_multiplier: 0.96 }
-  morning:   { start_hour: 8,  end_hour: 11, load_multiplier: 1.03 }
-  midday:    { start_hour: 11, end_hour: 14, load_multiplier: 1.00 }
-  afternoon: { start_hour: 14, end_hour: 17, load_multiplier: 1.02 }
-  evening:   { start_hour: 17, end_hour: 20, load_multiplier: 1.04 }
-  late:      { start_hour: 20, end_hour: 5,  load_multiplier: 0.94 }
+  early:     { start_hour: 5,  end_hour: 8,  load_multiplier: 0.9514 }
+  morning:   { start_hour: 8,  end_hour: 11, load_multiplier: 1.0207 }
+  midday:    { start_hour: 11, end_hour: 14, load_multiplier: 0.9910 }
+  afternoon: { start_hour: 14, end_hour: 17, load_multiplier: 1.0108 }
+  evening:   { start_hour: 17, end_hour: 20, load_multiplier: 1.0306 }
+  late:      { start_hour: 20, end_hour: 5,  load_multiplier: 0.9315 }
 
 index_weights:
   open_seats: 0.50
@@ -89,13 +89,15 @@ enrichment:
     - YX
     - YV
     - ZW  # Multi-brand starting 2023; dedicated UA in 2019
+  # Normalized so the passenger-weighted mean of (TSA x hour-block) is 1.0: they move load
+  # between times of day without changing the T-100 total (D-42).
   hour_block_multipliers:
-    early: 0.96
-    morning: 1.03
-    midday: 1.00
-    afternoon: 1.02
-    evening: 1.04
-    late: 0.94
+    early: 0.9514
+    morning: 1.0207
+    midday: 0.9910
+    afternoon: 1.0108
+    evening: 1.0306
+    late: 0.9315
 
 sanity_checks:
   departure_reconciliation_tolerance: 0.10

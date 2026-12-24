@@ -35,12 +35,12 @@ Every flight is assigned to one of 6 local scheduled departure hour blocks ($h =
 
 | `hour_block` | Local Time Range | Integer Hour $h$ | Intraday Multiplier $m_{\text{hour}}(b)$ |
 |---|---|---|---:|
-| `early` | `05:00`–`07:59` | $5 \le h < 8$ | `0.96` |
-| `morning` | `08:00`–`10:59` | $8 \le h < 11$ | `1.03` |
-| `midday` | `11:00`–`13:59` | $11 \le h < 14$ | `1.00` |
-| `afternoon` | `14:00`–`16:59` | $14 \le h < 17$ | `1.02` |
-| `evening` | `17:00`–`19:59` | $17 \le h < 20$ | `1.04` |
-| `late` | `20:00`–`04:59` | $h \ge 20 \lor h < 5$ | `0.94` |
+| `early` | `05:00`–`07:59` | $5 \le h < 8$ | `0.9514` |
+| `morning` | `08:00`–`10:59` | $8 \le h < 11$ | `1.0207` |
+| `midday` | `11:00`–`13:59` | $11 \le h < 14$ | `0.9910` |
+| `afternoon` | `14:00`–`16:59` | $14 \le h < 17$ | `1.0108` |
+| `evening` | `17:00`–`19:59` | $17 \le h < 20$ | `1.0306` |
+| `late` | `20:00`–`04:59` | $h \ge 20 \lor h < 5$ | `0.9315` |
 
 Daily TSA checkpoint throughput (`stg_tsa_throughput`) is deduplicated by `date_day` (keeping max `tsa_throughput`) and normalized into two distinct ratios:
 - **Monthly-relative ratio (`tsa_ratio_month`):** $r_{\text{tsa, month}}(d) = \frac{\text{TSA}(d)}{\overline{\text{TSA}}_{\text{year-month}(d)}}$, used exclusively inside the damped open-seat adjustment multiplier:

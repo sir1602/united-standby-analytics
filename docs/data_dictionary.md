@@ -96,7 +96,7 @@ Every column carries an explicit **Confidence Tier** per `src/standby/enrichment
 | 48 | `tsa_throughput` | `INT64` | `actual` | Nullable | National daily TSA checkpoint screening count on `flight_date`. |
 | 49 | `tsa_demand_multiplier` | `FLOAT64` | `estimated` | Nullable (`[0.80, 1.20]`) | Damped monthly-relative multiplier `CLIP(1.0 + 0.35 * (tsa_ratio_month - 1.0), 0.80, 1.20)`. |
 | 50 | `tsa_ratio_year` | `FLOAT64` | `estimated` | Nullable | Annual-relative TSA ratio `tsa_throughput / mean_year(tsa_throughput)` used in `S_demand`. |
-| 51 | `hour_block_multiplier` | `FLOAT64` | `estimated` | NOT NULL | Intraday bank multiplier from `config/standby.yaml` (`0.94`–`1.04`). |
+| 51 | `hour_block_multiplier` | `FLOAT64` | `estimated` | NOT NULL | Intraday bank multiplier from `config/standby.yaml` (`0.9315`–`1.0306`, normalized per `D-42`). |
 | 52 | `est_lf_adjusted` | `FLOAT64` | `estimated` | Nullable (`[0, 1]`) | Modeled `CLIP(est_load_factor * tsa_demand_multiplier * hour_block_multiplier, 0.0, 1.0)`. |
 | 53 | `est_passengers_adjusted` | `INT64` | `estimated` | Nullable | Modeled `ROUND(seats_config * est_lf_adjusted)`. |
 | 54 | `est_open_seats_adjusted` | `INT64` | `estimated` | Nullable | Modeled `seats_config - est_passengers_adjusted` (input to `S_open`). |

@@ -25,6 +25,15 @@
     evening: "Evening (17:00–19:59)",
     late: "Late (20:00–04:59)",
   };
+  // Midpoint local hour of each block, used to tell which blocks have already departed.
+  const HOUR_BLOCK_MID_HOURS = {
+    early: 6.5,
+    morning: 9.5,
+    midday: 12.5,
+    afternoon: 15.5,
+    evening: 18.5,
+    late: 22.0,
+  };
   const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
   class Mulberry32 {
@@ -170,35 +179,43 @@
     return "High Risk";
   }
 
+  function thanksgivingOffsetDays(d) {
+    return Math.round((d.getTime() - thanksgivingDateUTC(d.getUTCFullYear()).getTime()) / 86400000);
+  }
+
+  function isChristmasEveOrDay(d) {
+    return d.getUTCMonth() === 11 && (d.getUTCDate() === 24 || d.getUTCDate() === 25);
+  }
+
+  // Finest holiday_deltas key; mirrors holiday_regime_key() in priors.py
+  function holidayRegimeKey(d, hname) {
+    if (hname === "Thanksgiving") return `${hname}|${thanksgivingOffsetDays(d)}`;
+    if (hname === "Christmas / New Year") {
+      return `${hname}|${isChristmasEveOrDay(d) ? "eve_day" : "peak"}`;
+    }
+    return hname;
+  }
+
   function holidayAdjustment(d, hname, priors) {
     if (!hname) return { openMult: 1.0, cancelMult: 1.0, note: null };
-    const base = (priors.holiday_deltas && priors.holiday_deltas[hname]) || {
-      open_mult: 0.9,
-      cancel_mult: 1.05,
-    };
-    let openMult = Number(base.open_mult);
+    const deltas = priors.holiday_deltas || {};
+    const base = deltas[holidayRegimeKey(d, hname)] ||
+      deltas[hname] || { open_mult: 0.9, cancel_mult: 1.05 };
+    const openMult = Number(base.open_mult);
     const cancelMult = Number(base.cancel_mult);
     let note = `${hname} travel window`;
 
     if (hname === "Thanksgiving") {
-      const tg = thanksgivingDateUTC(d.getUTCFullYear());
-      if (d.getTime() === addDaysUTC(tg, 3).getTime()) {
-        openMult = Math.min(openMult, 0.62);
+      const offset = thanksgivingOffsetDays(d);
+      if (offset === 3) {
         note = "Thanksgiving Sunday (historically tightest travel day of year)";
-      } else if (d.getTime() === tg.getTime()) {
-        openMult = Math.max(openMult, 1.02);
-        note = "Thanksgiving Day (lighter mid-day loads than Wed/Sun peaks)";
+      } else if (offset === 0) {
+        note = "Thanksgiving Day (much lighter loads than the Wed/Sun peaks)";
       }
     } else if (hname === "Christmas / New Year") {
-      const m = d.getUTCMonth() + 1;
-      const day = d.getUTCDate();
-      if (m === 12 && (day === 24 || day === 25)) {
-        openMult = Math.max(openMult, 1.04);
-        note = "Christmas Eve/Day (historically lighter than Dec 20–23 & 26–30 peaks)";
-      } else {
-        openMult = Math.min(openMult, 0.78);
-        note = "Christmas / New Year peak travel window";
-      }
+      note = isChristmasEveOrDay(d)
+        ? "Christmas Eve/Day (historically lighter than Dec 20–23 & 26–30 peaks)"
+        : "Christmas / New Year peak travel window";
     }
     return { openMult, cancelMult, note };
   }
@@ -389,6 +406,16 @@
     return { slots, isIntl: false, effDaily, holNote };
   }
 
+  // Hour blocks that have already left, given hoursOut until the targetHb flight
+  function departedHourBlocks(targetHb, hoursOut) {
+    if (targetHb == null || hoursOut == null || Number.isNaN(hoursOut)) return [];
+    const targetMid = HOUR_BLOCK_MID_HOURS[targetHb];
+    return HOUR_BLOCK_NAMES.filter((hb) => {
+      const mid = HOUR_BLOCK_MID_HOURS[hb];
+      return mid < targetMid && targetMid - mid >= hoursOut;
+    });
+  }
+
   function runDayMonteCarlo(opts) {
     const {
       slots,
@@ -448,6 +475,9 @@
         let spillPool = 0.0;
         let clearedToday = false;
         let seatOnlyToday = false;
+        // One uniform per day keeps the daily flight total steady (see simulator.py)
+        const schedU = rng.random();
+        let schedCum = 0.0;
 
         for (let si = 0; si < slots.length; si += 1) {
           const slot = slots[si];
@@ -456,9 +486,9 @@
             continue;
           }
 
-          const baseF = Math.floor(expF);
-          const fracF = expF - baseF;
-          let nFlights = baseF + (rng.random() < fracF ? 1 : 0);
+          const schedPrev = schedCum;
+          schedCum += expF;
+          let nFlights = Math.floor(schedCum + schedU) - Math.floor(schedPrev + schedU);
           if (nFlights === 0 && slot === activeSlots[0] && activeSlots.length === 1) {
             nFlights = 1;
           }
@@ -647,7 +677,23 @@
     const hasLive = openOverride != null || qOverride != null;
     const mode = hasLive ? "live_employeeres" : "advance_prior";
 
-    const { slots, isIntl, effDaily, holNote } = resolveHourBlockSlots(destU, d, priors, cg);
+    const resolved = resolveHourBlockSlots(destU, d, priors, cg);
+    const { slots, isIntl, holNote } = resolved;
+    let effDaily = resolved.effDaily;
+
+    // Live input for a known departure: banks that have already left cannot be boarded.
+    const departed = hasLive && !isIntl ? departedHourBlocks(targetHb, hoursOut) : [];
+    if (openOverride != null && targetHb != null && !isIntl) {
+      // The traveler is looking at a real flight in this bank, so at least one exists.
+      for (const s of slots) {
+        if (s.hb === targetHb) s.expected_flights = Math.max(1.0, Number(s.expected_flights));
+      }
+    }
+    const liveSlots = slots.filter((s) => !departed.includes(s.hb));
+    if (departed.length > 0 || openOverride != null) {
+      effDaily = liveSlots.reduce((a, s) => a + Number(s.expected_flights), 0.0);
+    }
+
     const draws = Number(request.draws || meta.simulation_draws || 2000);
     const baseSeed = Number(request.seed != null ? request.seed : meta.simulation_seed || 202604);
     const hubIrropsCorr = Number(meta.hub_irrops_corr ?? 0.35);
@@ -663,7 +709,7 @@
     );
 
     const sim = runDayMonteCarlo({
-      slots,
+      slots: liveSlots,
       partySize,
       queueMean,
       queueIsExactOverride: queueIsExact,
@@ -684,6 +730,7 @@
     let weightTotal = 0.0;
     for (const s of slots) {
       const ef = Number(s.expected_flights);
+      const hasLeft = departed.includes(s.hb);
       const hbOpen =
         openOverride != null && (targetHb == null || s.hb === targetHb || isIntl)
           ? openOverride
@@ -695,11 +742,12 @@
         expected_open_seats: Math.round(hbOpen * 10) / 10,
         open_seats_std: Math.round(Number(s.std_open) * 10) / 10,
         cancel_rate: Math.round(Number(s.cancel_rate) * 10000) / 10000,
-        clearance_prob: Math.round(Number(sim.hb_probs[s.hb]) * 10000) / 10000,
-        seat_avail_prob: Math.round(Number(sim.hb_seat_probs[s.hb]) * 10000) / 10000,
+        clearance_prob: Math.round(Number(sim.hb_probs[s.hb] || 0.0) * 10000) / 10000,
+        seat_avail_prob: Math.round(Number(sim.hb_seat_probs[s.hb] || 0.0) * 10000) / 10000,
         prior_tier: s.prior_tier,
+        departed: hasLeft,
       });
-      if (ef > 0) {
+      if (ef > 0 && !hasLeft) {
         weightedOpenSum += hbOpen * ef;
         weightedCancSum += Number(s.cancel_rate) * ef;
         weightTotal += ef;
@@ -709,8 +757,9 @@
     const avgOpen = weightTotal > 0 ? weightedOpenSum / weightTotal : 0.0;
     const avgCanc = weightTotal > 0 ? weightedCancSum / weightTotal : 0.0;
 
-    const viableHbs = hbPreds.filter((h) => h.expected_flights >= 0.2);
-    const bestPool = viableHbs.length > 0 ? viableHbs : hbPreds;
+    const openHbs = hbPreds.filter((h) => !h.departed);
+    const viableHbs = openHbs.filter((h) => h.expected_flights >= 0.2);
+    const bestPool = viableHbs.length > 0 ? viableHbs : openHbs;
     let bestHb = bestPool.length > 0 ? bestPool[0] : null;
     for (const h of bestPool) {
       if (h.clearance_prob > bestHb.clearance_prob) bestHb = h;
@@ -808,6 +857,11 @@
     } else if (dowIdx === 4 || dowIdx === 5 || dowIdx === 7) {
       drivers.push(
         `${DAY_NAMES[dowIdx - 1]} historically sees elevated leisure/business demand out of ORD.`
+      );
+    }
+    if (departed.length > 0) {
+      drivers.push(
+        `Already departed and not counted: ${departed.map((hb) => HOUR_BLOCK_LABELS[hb]).join(", ")}.`
       );
     }
     if (hasLive) {

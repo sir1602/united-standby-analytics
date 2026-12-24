@@ -58,12 +58,12 @@ class EnrichmentConfig:
     shared_cpa_express_carriers: tuple[str, ...] = ("OO", "YX", "YV", "ZW")
     hour_block_multipliers: dict[str, float] = field(
         default_factory=lambda: {
-            "early": 0.96,
-            "morning": 1.03,
-            "midday": 1.00,
-            "afternoon": 1.02,
-            "evening": 1.04,
-            "late": 0.94,
+            "early": 0.9514,
+            "morning": 1.0207,
+            "midday": 0.9910,
+            "afternoon": 1.0108,
+            "evening": 1.0306,
+            "late": 0.9315,
         }
     )
 
