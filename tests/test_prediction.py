@@ -21,6 +21,7 @@ from standby.prediction import (
     load_default_priors,
     predict_standby_day,
 )
+from standby.prediction.priors import refresh_stale_adjustments
 from standby.prediction.simulator import _run_day_monte_carlo, resolve_hour_block_slots
 
 
@@ -208,6 +209,17 @@ def test_python_and_js_simulator_bit_for_bit_parity(repo_root: Path, fitted_prio
             "target_hour_block": "evening",
         },
         {
+            "dest": "MCO",
+            "flight_date": "2027-02-10",
+            "party_size": 1,
+            "priority": "SA2",
+            "carrier_group": "ALL",
+            "open_seats_override": 2.0,
+            "standbys_ahead_override": 6,
+            "hours_until_departure": 7.5,
+            "target_hour_block": "evening",
+        },
+        {
             "dest": "ABE",
             "flight_date": "2026-12-24",
             "party_size": 1,
@@ -335,6 +347,65 @@ def test_live_odds_ignore_departed_hour_blocks(fitted_priors) -> None:
     assert not any(h.departed for h in far.hour_blocks)
     assert near.whole_day_prob < far.whole_day_prob - 0.30
 
+    # The day's schedule does not shrink as flights leave; only the backups still to come do.
+    assert near.expected_daily_flights == far.expected_daily_flights
+    assert any("still to come" in drv for drv in near.drivers)
+    assert not any("still to come" in drv for drv in far.drivers)
+
+
+@pytest.mark.parametrize(
+    ("target", "hours_out", "expected"),
+    [
+        ("late", 20.0, []),
+        ("late", 12.0, ["early", "morning"]),
+        ("evening", 7.0, ["early", "morning"]),
+        ("evening", 0.0, ["early", "morning", "midday", "afternoon"]),
+        ("evening", None, []),
+        (None, 3.0, []),
+    ],
+)
+def test_departed_hour_blocks_follow_exact_hours(
+    fitted_priors, target: str | None, hours_out: float | None, expected: list[str]
+) -> None:
+    """Two flights 6-24h out can have different blocks gone, so exact hours matter."""
+    res = predict_standby_day(
+        _live_request(target_hour_block=target, hours_until_departure=hours_out),
+        fitted_priors,
+        include_neighbors=False,
+    )
+    assert [h.hour_block for h in res.hour_blocks if h.departed] == expected
+
+
+def test_dashboard_takes_exact_hours_until_departure(repo_root: Path) -> None:
+    """The dashboard control is a number, not a range whose stand-in value drops blocks."""
+    html = (repo_root / "dashboard" / "index.html").read_text(encoding="utf-8")
+    assert '<input id="pred-horizon" type="number"' in html
+
+
+def test_live_open_seats_imply_a_flight_in_the_target_block(fitted_priors) -> None:
+    """Entering live open seats guarantees at least one simulated flight in that block."""
+    base = predict_standby_day(
+        PredictionRequest(dest="ABE", flight_date=date(2027, 2, 10)),
+        fitted_priors,
+        include_neighbors=False,
+    )
+    sparse = min(base.hour_blocks, key=lambda h: h.expected_flights)
+    assert sparse.expected_flights < 1.0
+    live = predict_standby_day(
+        _live_request(
+            dest="ABE",
+            open_seats_override=40,
+            standbys_ahead_override=0,
+            hours_until_departure=1.0,
+            target_hour_block=sparse.hour_block,
+        ),
+        fitted_priors,
+        include_neighbors=False,
+    )
+    block = next(h for h in live.hour_blocks if h.hour_block == sparse.hour_block)
+    assert block.expected_flights == 1.0
+    assert block.seat_avail_prob > 0.85
+
 
 def test_daily_flight_count_is_steady(fitted_priors) -> None:
     """A route with ~2 daily flights split over 6 banks never simulates a zero-flight day."""
@@ -371,6 +442,7 @@ def test_daily_flight_count_is_steady(fitted_priors) -> None:
 def test_holiday_multipliers_do_not_double_count_season(repo_root: Path, fitted_priors) -> None:
     """Holiday predictions reproduce mean open seats for the same holiday flights."""
     fdf = pd.read_csv(repo_root / "exports" / "looker" / "looker_flights.csv", low_memory=False)
+    fdf = refresh_stale_adjustments(fdf)
     fdf = fdf.loc[fdf["holiday_name"].notna() & fdf["est_open_seats_adjusted"].notna()]
     fdf = fdf.loc[~fdf["is_cancelled"].astype(bool)]
     cache: dict[tuple[str, str], dict[str, float]] = {}
@@ -391,3 +463,43 @@ def test_holiday_multipliers_do_not_double_count_season(repo_root: Path, fitted_
     assert len(means) == 6
     ratio = means["predicted"] / means["est_open_seats_adjusted"]
     assert ratio.between(0.97, 1.03).all(), ratio.to_dict()
+
+
+def test_holiday_days_share_their_window_cancel_rate(fitted_priors) -> None:
+    """Per-day cancel multipliers would encode single storms, so only open seats vary by day."""
+    deltas = fitted_priors.holiday_deltas
+    split = [key for key in deltas if "|" in key]
+    assert len(split) == 8
+    for key in split:
+        assert deltas[key]["cancel_mult"] == deltas[key.split("|", 1)[0]]["cancel_mult"], key
+    assert deltas["Thanksgiving|0"]["open_mult"] > deltas["Thanksgiving|3"]["open_mult"]
+
+
+def test_refresh_stale_adjustments_matches_current_multipliers() -> None:
+    """Rows on old multipliers are re-derived; current and unmatched rows are left alone."""
+    df = pd.DataFrame(
+        {
+            "hour_block": ["evening", "evening", "late"],
+            "hour_block_multiplier": [1.04, 1.0306, 0.94],
+            "tsa_demand_multiplier": [1.0, 1.0, 1.0],
+            "est_load_factor": [0.80, 0.80, None],
+            "seats_config": [150, 150, 150],
+            "est_lf_adjusted": [0.832, 0.5, None],
+            "est_passengers_adjusted": [125, 75, None],
+            "est_open_seats_adjusted": [25, 75, None],
+        }
+    )
+    out = refresh_stale_adjustments(df)
+    assert out["hour_block_multiplier"].tolist() == [1.0306, 1.0306, 0.9315]
+    assert out["est_open_seats_adjusted"].tolist()[:2] == [26, 75]
+    assert out["est_passengers_adjusted"].tolist()[:2] == [124, 75]
+    assert pd.isna(out.loc[2, "est_open_seats_adjusted"])
+    assert df["est_open_seats_adjusted"].tolist()[:2] == [25, 75]
+    assert refresh_stale_adjustments(out) is out
+
+
+def test_committed_priors_use_current_hour_multipliers(repo_root: Path, fitted_priors) -> None:
+    """The committed priors JSON matches a refit with the configured multipliers."""
+    refit = load_default_priors(repo_root=repo_root, force_refit=True)
+    assert refit.tier3 == fitted_priors.tier3
+    assert refit.holiday_deltas == fitted_priors.holiday_deltas

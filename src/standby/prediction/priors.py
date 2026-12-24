@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import calendar
 import json
+import logging
 import math
 from dataclasses import dataclass
 from datetime import date
@@ -13,8 +14,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from standby.config import PredictionConfig, StandbyConfig
+from standby.config import EnrichmentConfig, PredictionConfig, StandbyConfig
 from standby.scoring.holidays import thanksgiving_date
+
+logger = logging.getLogger("standby.prediction.priors")
 
 HOUR_BLOCK_NAMES: tuple[str, ...] = (
     "early",
@@ -80,6 +83,63 @@ class PredictorPriors:
         )
 
 
+def refresh_stale_adjustments(
+    flights_df: pd.DataFrame,
+    config: StandbyConfig | None = None,
+) -> pd.DataFrame:
+    """Re-derive ``est_*_adjusted`` on rows built with older hour-block multipliers.
+
+    The flight extract keeps every input of the adjustment, so the priors can follow the
+    configured multipliers even when the committed extract predates them. Rows already on the
+    current multipliers are left untouched, so this does nothing on a regenerated extract.
+    """
+    required = {
+        "hour_block",
+        "hour_block_multiplier",
+        "tsa_demand_multiplier",
+        "est_load_factor",
+        "est_lf_adjusted",
+        "seats_config",
+        "est_open_seats_adjusted",
+    }
+    if not required.issubset(flights_df.columns):
+        return flights_df
+
+    enrichment = config.enrichment if config is not None else EnrichmentConfig()
+    current = (
+        flights_df["hour_block"]
+        .astype(str)
+        .str.strip()
+        .str.lower()
+        .map(enrichment.hour_block_multipliers)
+    )
+    used = pd.to_numeric(flights_df["hour_block_multiplier"], errors="coerce")
+    stale = (current - used).abs() > 1e-6
+    if not stale.any():
+        return flights_df
+
+    logger.warning(
+        "Flight extract uses outdated hour-block multipliers; re-deriving adjusted estimates",
+        extra={"extra_fields": {"stale_rows": int(stale.sum()), "rows": int(len(flights_df))}},
+    )
+    out = flights_df.copy()
+    seats = pd.to_numeric(out["seats_config"], errors="coerce")
+    lf = pd.to_numeric(out["est_load_factor"], errors="coerce")
+    tsa = pd.to_numeric(out["tsa_demand_multiplier"], errors="coerce")
+    # Same formula as compute_flight_estimates(); missing inputs stay NULL.
+    lf_adj = (lf * tsa * current).clip(0.0, 1.0)
+    pax_adj = (seats * lf_adj).round()
+    for col, fresh in (
+        ("hour_block_multiplier", current),
+        ("est_lf_adjusted", lf_adj),
+        ("est_passengers_adjusted", pax_adj),
+        ("est_open_seats_adjusted", seats - pax_adj),
+    ):
+        if col in out.columns:
+            out[col] = pd.to_numeric(out[col], errors="coerce").mask(stale, fresh)
+    return out
+
+
 def holiday_regime_key(d: date, hname: str) -> str:
     """Return the finest ``holiday_deltas`` key for ``d`` inside holiday window ``hname``.
 
@@ -103,6 +163,9 @@ def _fit_holiday_deltas(
     The denominator is the predictor's own expectation *before* any holiday adjustment, for
     the same route, month, day of week, and hour block. Dividing by a year-round average
     instead would count seasonality twice, because the priors are already month-specific.
+
+    Only ``open_mult`` is fitted per day. Cancellations cluster in a few storms, so a per-day
+    cancel rate would record which day a past storm hit; days share their window's rate.
     """
     # Imported here because the simulator module imports this one.
     from standby.prediction.simulator import resolve_hour_block_slots
@@ -140,9 +203,11 @@ def _fit_holiday_deltas(
 
     out: dict[str, dict[str, float]] = {}
     for key in sorted(acc):
-        n_all, canc, exp_canc, n_perf, opened, exp_open = acc[key]
+        n_all, _, _, n_perf, opened, exp_open = acc[key]
         if n_perf == 0 or exp_open <= 0 or ("|" in key and n_all < min_regime_n):
             continue
+        window = key.split("|", 1)[0]
+        _, canc, exp_canc, _, _, _ = acc[window]
         out[key] = {
             "open_mult": round(min(2.0, max(0.5, opened / exp_open)), 4),
             "cancel_mult": round(min(2.2, max(0.6, canc / max(1e-9, exp_canc))), 4),
@@ -226,7 +291,7 @@ def fit_predictor_priors(
     pred_cfg = config.prediction if config is not None else PredictionConfig()
     hub = config.active_hub if config is not None else "ORD"
 
-    fdf = flights_df.copy()
+    fdf = refresh_stale_adjustments(flights_df, config).copy()
     rmdf = route_month_df.copy()
     rsdf = route_summary_df.copy()
 

@@ -183,12 +183,8 @@
             </div>
             <div class="pred-field">
               <label for="pred-horizon">Hours Until Departure</label>
-              <select id="pred-horizon" class="pred-input">
-                <option value="96">&gt; 72 hours (100% prior volatility)</option>
-                <option value="48">24–72 hours (72% volatility)</option>
-                <option value="12" selected>6–24 hours (45% volatility)</option>
-                <option value="3">&lt; 6 hours (25% volatility)</option>
-              </select>
+              <input id="pred-horizon" type="number" min="0" max="720" step="0.5" class="pred-input" value="12" placeholder="Unknown" />
+              <div class="field-hint">Tells us which flights have left; leave blank if unknown</div>
             </div>
             <div class="pred-field">
               <label for="pred-target-hb">Apply Open Seats To</label>

@@ -1543,8 +1543,8 @@
     if (openIn && openIn.value !== String(p.open_seats_override)) openIn.value = p.open_seats_override;
     const qIn = $("#pred-queue-override");
     if (qIn && qIn.value !== String(p.standbys_ahead_override)) qIn.value = p.standbys_ahead_override;
-    const hSel = $("#pred-horizon");
-    if (hSel) hSel.value = String(p.hours_until_departure);
+    const hIn = $("#pred-horizon");
+    if (hIn && hIn.value !== String(p.hours_until_departure)) hIn.value = p.hours_until_departure;
     const hbSel = $("#pred-target-hb");
     if (hbSel) hbSel.value = p.target_hour_block;
   }
@@ -1593,7 +1593,8 @@
         carrier_group: routeInfo.intl === 1 ? "ALL" : p.carrier_group,
         open_seats_override: p.open_seats_override === "" ? null : Number(p.open_seats_override),
         standbys_ahead_override: p.standbys_ahead_override === "" ? null : Number(p.standbys_ahead_override),
-        hours_until_departure: hasLive ? Number(p.hours_until_departure) : null,
+        hours_until_departure:
+          hasLive && p.hours_until_departure !== "" ? Number(p.hours_until_departure) : null,
         target_hour_block: p.target_hour_block || null,
       },
       PRIORS,
@@ -1979,10 +1980,10 @@
       });
     }
 
-    const horSel = $("#pred-horizon");
-    if (horSel) {
-      horSel.addEventListener("change", (e) => {
-        state.pred.hours_until_departure = Number(e.target.value);
+    const horIn = $("#pred-horizon");
+    if (horIn) {
+      horIn.addEventListener("input", (e) => {
+        state.pred.hours_until_departure = e.target.value;
         renderPredictor();
       });
     }

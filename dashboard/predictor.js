@@ -669,9 +669,9 @@
     const hKey = classifyHorizonKey(hoursOut);
     const volMap = meta.horizon_volatility_scale || {
       gt_72h: 1.0,
-      h24_72: 0.72,
-      h6_24: 0.45,
-      lt_6h: 0.25,
+      h24_72: 0.65,
+      h6_24: 0.35,
+      lt_6h: 0.15,
     };
     const volScale = Number(volMap[hKey] ?? 1.0);
     const hasLive = openOverride != null || qOverride != null;
@@ -690,8 +690,8 @@
       }
     }
     const liveSlots = slots.filter((s) => !departed.includes(s.hb));
-    if (departed.length > 0 || openOverride != null) {
-      effDaily = liveSlots.reduce((a, s) => a + Number(s.expected_flights), 0.0);
+    if (openOverride != null) {
+      effDaily = slots.reduce((a, s) => a + Number(s.expected_flights), 0.0);
     }
 
     const draws = Number(request.draws || meta.simulation_draws || 2000);
@@ -835,10 +835,13 @@
         ).toFixed(1)}%) and ~${effDaily.toFixed(1)} daily departures; no flight-level OTP hour blocks.`
       );
     } else {
+      const remaining = liveSlots.reduce((a, s) => a + Number(s.expected_flights), 0.0);
+      const depth =
+        departed.length > 0
+          ? `~${remaining.toFixed(1)} of ~${effDaily.toFixed(1)} daily departures still to come`
+          : `~${effDaily.toFixed(1)} scheduled daily departures`;
       drivers.push(
-        `Backup depth: ~${effDaily.toFixed(
-          1
-        )} scheduled daily departures across ORD → ${destU} give multiple fallback chances if an earlier bank fills or disrupts.`
+        `Backup depth: ${depth} across ORD → ${destU} give multiple fallback chances if an earlier bank fills or disrupts.`
       );
       if (bestHb) {
         drivers.push(
