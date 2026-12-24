@@ -18,7 +18,7 @@ Every column carries an explicit **Confidence Tier** per `src/standby/enrichment
 | **`marts.dim_aircraft`** | 1 row per observed `tail_num` (`1,908` rows) | `tail_num` | — | **22** | `dbt/models/marts/dim_aircraft.sql` |
 | **`marts.dim_airport`** | 1 row per IATA airport station (`349` rows) | `airport_code` | — | **8** | `dbt/models/marts/dim_airport.sql` |
 | **`marts.dim_carrier`** | 1 row per UA-family operating carrier (`9` rows) | `op_carrier` | — | **8** | `dbt/models/marts/dim_carrier.sql` |
-| **`marts.dim_date`** | 1 row per calendar day in scope (`1,777` rows) | `date_day` | — | **14** | `dbt/models/marts/dim_date.sql` |
+| **`marts.dim_date`** | 1 row per calendar day in scope (`1,782` rows) | `date_day` | — | **14** | `dbt/models/marts/dim_date.sql` |
 | **Total BigQuery Marts** | | | | **157** | |
 
 ---
@@ -242,7 +242,7 @@ Every column carries an explicit **Confidence Tier** per `src/standby/enrichment
 
 ## 6. `marts.dim_date` (`14` Columns)
 
-*Grain:* 1 row per calendar day across `2019` and `2023-01-01`–`2026-11-12` (`1,777` days).
+*Grain:* 1 row per calendar day across `2019` and `2023-01-01`–`2026-11-17` (`1,782` days).
 
 | # | Column Name | BigQuery Type | Confidence Tier | Nullable / Condition | Description & Provenance |
 |---:|---|---|---|---|---|

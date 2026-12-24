@@ -35,7 +35,7 @@ flowchart LR
     DO["dim_airport.csv [Origin]<br/>(PK: airport_code)<br/>Role: Origin Hub"]
     DC["dim_carrier.csv<br/>(PK: op_carrier | 9 carriers)"]
     DAC["dim_aircraft.csv<br/>(PK: tail_num | 1,908 tails)"]
-    DD["dim_date.csv<br/>(PK: date_day | 1,777 days)"]
+    DD["dim_date.csv<br/>(PK: date_day | 1,782 days)"]
 
     AGG["agg_route_month.csv<br/>(PK: route_month_id | 20,877 rows)<br/>Domestic + Intl T-100"]
     RMP["route_map_paths.csv<br/>(PK: path_id + path_order | 696 rows)<br/>Tableau Built-in Airport Geo"]
@@ -60,7 +60,7 @@ flowchart LR
 | `dim_airport.csv` | `airport_code` | `airport_code` | `349` airports with parsed `city_name`, `state_or_country`, `country_code`, `is_hub` |
 | `dim_aircraft.csv` | `tail_num` | `tail_num` | `1,908` observed tails with `fleet_subtype`, `seats_config`, `source_url`, `as_of` |
 | `dim_carrier.csv` | `op_carrier` | `op_carrier` | `9` UA-family carriers (`UA`, `OO`, `YX`, `YV`, `G7`, `C5`, `ZW`, `EV`, `AX`) |
-| `dim_date.csv` | `date_day` | `date_day` | `1,777` days (`2019`, `2023–2026`) with `is_holiday_window`, `holiday_name`, TSA metrics |
+| `dim_date.csv` | `date_day` | `date_day` | `1,782` days (`2019`, `2023–2026`) with `is_holiday_window`, `holiday_name`, TSA metrics |
 | `route_map_paths.csv` | `(path_id, path_order)` | `(origin, dest, is_international)` | 2 rows per active `ORD` destination (`path_order`: `1=ORD`, `2=dest`); uses Tableau `Airport` geo role |
 | `validation_summary.csv` | *(scorecard)* | Standalone data source | Summarizes Pillar 1 backtest, Pillar 2 face validity, Pillar 3 weight sensitivity, `SC-5` |
 
@@ -122,7 +122,7 @@ flowchart LR
 +---------------------------------------------------------------------------------------------------+
 | KPI STRIP (View 1):                                                                               |
 |  Selected SOI | T-100 LF (Adj) | Dep Delay (15+) | Cancel Rate | Avg Open (Adj)  | Avg Backups    |
-|   58.1 / 100  |  82.8% (82.0%) |      22.2%      |    2.0%     | 19.2 (Med 14.0) | 2.2 flts (M 1) |
+|   59.3 / 100  |  82.0% (82.0%) |      22.2%      |    2.0%     | 20.0 (Med 15.0) | 2.2 flts (M 1) |
 +---------------------------------------------------+-----------------------------------------------+
 | VIEW 2: ORD HUB-AND-SPOKE ROUTE MAP               | VIEW 3: HOUR-BLOCK x DAY-OF-WEEK HEATMAP      |
 | (`route_map_paths.csv` + `agg_route_month.csv`)   | (`fct_flights_tableau.csv`)                   |
@@ -142,7 +142,7 @@ flowchart LR
 +---------------------------------------------------+-----------------------------------------------+
 | VIEW 6: FLEET SUBTYPE & CABIN CAPACITY EXPLORER   | VIEW 7: INTL ROUTE-MONTH & VALIDATION SCORECARD|
 |  31 Subtypes: 777-200 HD (364) vs CRJ-550 (50)    |  agg_route_month (is_international=TRUE) +    |
-|  Seats Config vs Est Open Seats & Aircraft Source |  validation_summary.csv (rho=0.653, lift=5.31x)|
+|  Seats Config vs Est Open Seats & Aircraft Source |  validation_summary.csv (rho=0.659, lift=5.38x)|
 +---------------------------------------------------+-----------------------------------------------+
 | VIEW 8: HISTORICAL TREND & 2019 BASELINE COMPARISON (`2019` soi_historical = 60.9 vs 2023-26)    |
 |  Monthly line chart (`2019` reference band vs `2023–2026` `[Selected SOI]` & `[KPI Load Factor]`) |
@@ -158,12 +158,12 @@ flowchart LR
 
 1. **View 1 — Executive KPI Strip & Validation Callout (`fct_flights_tableau.csv` + `validation_summary.csv`):**
    - Required §9 KPI Cards:
-     - **Selected SOI:** `AVG([Selected SOI])` (`58.1` Planning / `61.7` Historical across `fct_flights_tableau.csv`)
-     - **Load Factor:** `[KPI Load Factor (Adj)]` (`82.8%` performed) with sub-label `[KPI Base T-100 Load Factor]` (`82.0%`)
+     - **Selected SOI:** `AVG([Selected SOI])` (`59.3` Planning / `62.8` Historical across `fct_flights_tableau.csv`)
+     - **Load Factor:** `[KPI Load Factor (Adj)]` (`82.0%` performed) with sub-label `[KPI Base T-100 Load Factor]` (`82.0%`)
      - **Delay Rate (Dep 15+):** `[KPI Delay Rate (Dep 15+)]` (`22.2%` of performed flights)
      - **Cancellation Rate:** `[KPI Cancellation Rate]` (`2.0%` / `1.97%` of scheduled flights)
-     - **Estimated Open Seats:** `[KPI Avg Open Seats (Adj)]` (`19.2` mean on performed; `MEDIAN(IF NOT [is_cancelled] THEN [est_open_seats_adjusted] END)` = `14.0` median in subtitle)
-     - **Backup Options & Validation Callout:** `AVG([remaining_scheduled_backups])` (`2.2` flts mean / `1.0` median) alongside fixed methodology validation metrics from `validation_summary.csv` (Fixed Holdout Spearman $\rho = 0.6530$, Top-Decile Lift $= 5.31\times$, `SC-5` Violations $= 0$).
+     - **Estimated Open Seats:** `[KPI Avg Open Seats (Adj)]` (`20.0` mean on performed; `MEDIAN(IF NOT [is_cancelled] THEN [est_open_seats_adjusted] END)` = `15.0` median in subtitle)
+     - **Backup Options & Validation Callout:** `AVG([remaining_scheduled_backups])` (`2.2` flts mean / `1.0` median) alongside fixed methodology validation metrics from `validation_summary.csv` (Fixed Holdout Spearman $\rho = 0.6587$, Top-Decile Lift $= 5.38\times$, `SC-5` Violations $= 0$).
 2. **View 2 — `ORD` Hub-and-Spoke Route Map (`route_map_paths.csv` + `agg_route_month.csv`):**
    - Primary zero-coordinate setup: Assign Tableau's built-in **`Airport`** geographic role to `route_map_paths.csv[airport_code]` (zero custom/invented coordinates per Ground Rule #1).
    - Marks: **Line**; Path = `path_order` (Dimension); Detail = `path_id`, `dest`, `scope_label`, `data_granularity`; Color = `AVG([avg_t100_load_factor])` (diverging blue-amber palette) or `is_international`; Size = `SUM([total_departures_performed])`.

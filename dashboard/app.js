@@ -1329,7 +1329,7 @@
       ["marts.agg_route_month", `20,877 rows (18,577 domestic + 2,300 international v1) · 4 dims (1,908 tails, 349 airports)`, "PASS"],
       ["marts.agg_predictor_priors", `Hierarchical Empirical Bayes priors across 348 ORD routes (Tiers 1–3 domestic + T-100 intl v1)`, "PASS"],
       ["dbt build (Warehouse + DuckDB)", `20 dbt models, 3 seeds, 231+ schema & singular tests PASS (0 errors, 0 warnings)`, "PASS"],
-      ["FAA 3-Tier Seat Resolution", `814,847 / 814,847 performed flights resolved (100.0000%; 9,263 GA/Stearman collisions rejected)`, "PASS"],
+      ["FAA 3-Tier Seat Resolution", `814,847 / 814,847 performed flights resolved (100.0000%; 9,308 GA/Stearman collisions rejected)`, "PASS"],
       ["SC-1 & SOI Bounds", `0 passenger/seat bound violations · 0 SOI [0, 100] violations across 10 score columns`, "PASS"],
       ["SC-2 / SC-3 / SC-4", `Mainline OTP/T-100 +0.16% · Max seat diff 5.68% · System UA LF 82.89% (80–85% target)`, "PASS"],
       ["SC-5 Zero Silent Imputation", `0 violations — missing T-100 rows strictly preserve NULL across est_* and soi_*`, "PASS"],
